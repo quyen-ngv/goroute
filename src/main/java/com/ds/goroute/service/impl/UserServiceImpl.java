@@ -55,7 +55,7 @@ public class UserServiceImpl implements UserService {
     private static final int TOP_ACTIVE_CHECKIN_POINTS = 1;
     private static final int TOP_ACTIVE_CHECKIN_WITH_REVIEW_POINTS = 2;
     private static final int TOP_ACTIVE_MIN_TRIP_ACTIVITIES = 5;
-    private static final int TOP_ACTIVE_MAX_TRIP_POINTS = 10;
+    private static final int TOP_ACTIVE_MAX_TRIP_POINTS = 5;
     private static final int TOP_ACTIVE_MAX_LIMIT = 20;
     /**
      * Rows the shared board keeps beyond the largest page, so a viewer who blocked (or was
