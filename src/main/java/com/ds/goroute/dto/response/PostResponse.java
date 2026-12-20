@@ -27,6 +27,8 @@ public class PostResponse {
     private ContentVisibility visibility;
     private int readMinutes;
     private PostMediaResponse cover;
+    /** Up to three of the post's photos the Feed card shows instead of the cover; empty for the cover. */
+    private List<PostMediaResponse> featured;
     /** Every live media of the post, cover and body, by position. */
     private List<PostMediaResponse> media;
     private List<PostPlaceResponse> places;

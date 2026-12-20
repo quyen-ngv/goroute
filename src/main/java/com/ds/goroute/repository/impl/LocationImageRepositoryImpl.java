@@ -93,6 +93,11 @@ public class LocationImageRepositoryImpl implements LocationImageRepository {
     }
 
     @Override
+    public List<LocationImage> findRegionsOfCountry(UUID countryId) {
+        return countryId == null ? List.of() : locationImageMapper.selectRegionsOfCountry(countryId);
+    }
+
+    @Override
     public java.util.Map<UUID, java.util.Map<String, String>> findAllNameTranslations() {
         java.util.Map<UUID, java.util.Map<String, String>> result = new java.util.HashMap<>();
         for (java.util.Map<String, Object> row : translationMapper.findAll()) {

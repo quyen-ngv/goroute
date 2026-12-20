@@ -14,4 +14,6 @@ public class PlaceTrendingRow {
     private UUID placeId;
     private int tripCount;
     private int checkinCount;
+    /** Promoted right now (V302); always false when the query was asked to leave promotions out. */
+    private boolean promoted;
 }

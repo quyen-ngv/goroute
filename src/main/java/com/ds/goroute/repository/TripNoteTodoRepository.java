@@ -54,6 +54,11 @@ public class TripNoteTodoRepository {
         mapper.updateItem(item);
     }
 
+    /** Open items whose reminder falls in (from, to]. */
+    public List<TripNoteTodoItem> findDueReminders(java.time.OffsetDateTime from, java.time.OffsetDateTime to) {
+        return mapper.selectDueReminders(from, to);
+    }
+
     public void softDeleteItem(UUID id) {
         mapper.softDeleteItem(id);
     }

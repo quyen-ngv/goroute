@@ -161,7 +161,8 @@ public class TripNoteServiceImpl implements TripNoteService {
             int sortOrder = 0;
             for (TodoItemRequest itemRequest : request.getTodoItems()) {
                 List<UUID> assignees = checkAssignees(itemRequest.getAssigneeIds(), allowed);
-                TripNoteTodoItem item = insertTodoItem(note, itemRequest.getText(), sortOrder++, userId);
+                TripNoteTodoItem item = insertTodoItem(note, itemRequest.getText(), sortOrder++,
+                        itemRequest.getRemindAt(), userId);
                 todoRepository.replaceAssignees(item.getId(), assignees);
                 notifyAssigned(tripId, userId, item, assignees);
                 assigned.addAll(assignees);
@@ -270,6 +271,7 @@ public class TripNoteServiceImpl implements TripNoteService {
                     .isDone(Boolean.TRUE.equals(item.getIsDone()))
                     .doneBy(item.getDoneBy() == null ? null : people.get(item.getDoneBy()))
                     .doneAt(item.getDoneAt())
+                    .remindAt(item.getRemindAt())
                     .assignees(assigneesByItem.getOrDefault(item.getId(), List.of()))
                     .createdAt(item.getCreatedAt())
                     .build());
@@ -356,7 +358,8 @@ public class TripNoteServiceImpl implements TripNoteService {
                     "A todo list holds at most " + MAX_TODO_ITEMS + " items");
         }
         List<UUID> assignees = checkAssignees(request.getAssigneeIds(), assignableUserIds(tripId));
-        TripNoteTodoItem item = insertTodoItem(note, request.getText(), todoRepository.nextSortOrder(noteId), userId);
+        TripNoteTodoItem item = insertTodoItem(note, request.getText(), todoRepository.nextSortOrder(noteId),
+                request.getRemindAt(), userId);
         todoRepository.replaceAssignees(item.getId(), assignees);
         notifyAssigned(tripId, userId, item, assignees);
         publishSharedNoteChange(TripRealtimeEventType.NOTE_UPDATED, tripId, note, userId);
@@ -384,6 +387,11 @@ public class TripNoteServiceImpl implements TripNoteService {
             item.setDoneBy(request.getIsDone() ? userId : null);
             item.setDoneAt(request.getIsDone() ? LocalDateTime.now() : null);
         }
+        if (Boolean.TRUE.equals(request.getClearReminder())) {
+            item.setRemindAt(null);
+        } else if (request.getRemindAt() != null) {
+            item.setRemindAt(request.getRemindAt());
+        }
         todoRepository.updateItem(item);
 
         if (request.getAssigneeIds() != null) {
@@ -410,7 +418,8 @@ public class TripNoteServiceImpl implements TripNoteService {
         return toTripNoteResponse(note);
     }
 
-    private TripNoteTodoItem insertTodoItem(TripNote note, String text, int sortOrder, UUID userId) {
+    private TripNoteTodoItem insertTodoItem(TripNote note, String text, int sortOrder,
+                                            java.time.OffsetDateTime remindAt, UUID userId) {
         TripNoteTodoItem item = TripNoteTodoItem.builder()
                 .id(UUID.randomUUID())
                 .noteId(note.getId())
@@ -418,6 +427,7 @@ public class TripNoteServiceImpl implements TripNoteService {
                 .text(text.trim())
                 .sortOrder(sortOrder)
                 .isDone(false)
+                .remindAt(remindAt)
                 .createdBy(userId)
                 .build();
         todoRepository.insertItem(item);

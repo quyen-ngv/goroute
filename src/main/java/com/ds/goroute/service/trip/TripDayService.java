@@ -114,6 +114,88 @@ public class TripDayService {
         apply(trip, new Layout(trip.getStartDate(), trip.getEndDate(), dayOf, Map.of(), false, true), actorId);
     }
 
+    /**
+     * Inserts a copy of day {@code dayNumber} right after it: the same stops, times, costs and notes,
+     * none of them done, pinned, booked or a starting point. The trip ends a day later and the later
+     * days move one later. Returns how many activities were copied.
+     */
+    @Transactional
+    public int duplicateDay(UUID tripId, int dayNumber, UUID actorId) {
+        Trip trip = datedTrip(tripId, actorId);
+        if (dayNumber < 1 || dayNumber > dayCount(trip)) throw invalid("That day is not in the trip");
+        List<Activity> source = activities.findByTripId(tripId).stream()
+                .filter(activity -> Objects.equals(activity.getDayNumber(), dayNumber))
+                .filter(activity -> !Boolean.TRUE.equals(activity.getIsStartingPoint()))
+                .toList();
+        insert(trip, dayNumber + 1, 1, actorId);
+        for (Activity activity : source) activities.insert(copyTo(activity, dayNumber + 1, actorId));
+        if (!source.isEmpty()) {
+            realtime.publishAfterCommit(TripRealtimeEventType.ACTIVITY_REORDERED, tripId, tripId, actorId);
+        }
+        return source.size();
+    }
+
+    /**
+     * Copies one activity onto day {@code toDay} (its own day too: going back to the same place):
+     * same place, times, cost estimate and notes, not done, pinned, booked or a starting point.
+     * Returns the copy's id.
+     */
+    @Transactional
+    public UUID copyActivity(UUID tripId, UUID activityId, int toDay, UUID actorId) {
+        Trip trip = accessGuard.requireEditAccess(tripId, actorId);
+        if (toDay < 1 || toDay > dayCount(trip)) throw invalid("That day is not in the trip");
+        Activity source = activities.findById(activityId)
+                .filter(activity -> tripId.equals(activity.getTripId()))
+                .orElseThrow(() -> new BusinessException(ErrorConstant.NOT_FOUND, "Activity not found"));
+        Activity copy = copyTo(source, toDay, actorId);
+        activities.insert(copy);
+        realtime.publishAfterCommit(TripRealtimeEventType.ACTIVITY_REORDERED, tripId, tripId, actorId);
+        return copy.getId();
+    }
+
+    private static Activity copyTo(Activity source, int day, UUID actorId) {
+        Integer endDay = source.getEndDayNumber() == null ? null
+                : source.getEndDayNumber() - source.getDayNumber() + day;
+        return Activity.builder()
+                .id(UUID.randomUUID())
+                .tripId(source.getTripId())
+                .dayNumber(day)
+                .sortOrder(source.getSortOrder())
+                .placeId(source.getPlaceId())
+                .customPlaceId(source.getCustomPlaceId())
+                .placeRefId(source.getPlaceRefId())
+                .mapboxId(source.getMapboxId())
+                .localEventId(source.getLocalEventId())
+                .name(source.getName())
+                .address(source.getAddress())
+                .lat(source.getLat())
+                .lng(source.getLng())
+                .endLat(source.getEndLat())
+                .endLng(source.getEndLng())
+                .endAddress(source.getEndAddress())
+                .startTime(source.getStartTime())
+                .endTime(source.getEndTime())
+                .endDayNumber(endDay)
+                .estimatedCost(source.getEstimatedCost())
+                .costCurrency(source.getCostCurrency())
+                .category(source.getCategory())
+                .transportMode(source.getTransportMode())
+                .distanceToNext(source.getDistanceToNext())
+                .durationToNext(source.getDurationToNext())
+                .distanceValueToNext(source.getDistanceValueToNext())
+                .durationValueToNext(source.getDurationValueToNext())
+                .rating(source.getRating())
+                .photoUrl(source.getPhotoUrl())
+                .notes(source.getNotes())
+                .description(source.getDescription())
+                .status(source.getStatus())
+                .addedBy(actorId)
+                .isAccommodation(source.getIsAccommodation())
+                .isStartingPoint(false)
+                .isPinned(false)
+                .build();
+    }
+
     /** Exchanges the plans of two days; the trip's dates stay. */
     @Transactional
     public void swapDays(UUID tripId, int firstDay, int secondDay, UUID actorId) {

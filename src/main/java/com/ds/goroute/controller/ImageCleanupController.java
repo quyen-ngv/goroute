@@ -7,6 +7,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
+import java.time.Duration;
 import java.util.List;
 import java.util.UUID;
 
@@ -39,7 +40,8 @@ public class ImageCleanupController extends BaseController {
                 dryRun,
                 limit,
                 Boolean.TRUE.equals(request.backupBeforeDelete),
-                request.backupPrefix
+                request.backupPrefix,
+                request.minAgeHours == null ? null : Duration.ofHours(Math.max(1, Math.min(request.minAgeHours, 24 * 365)))
         );
         return ResponseEntity.ok(ofSucceeded(result));
     }
@@ -60,5 +62,7 @@ public class ImageCleanupController extends BaseController {
         public Integer limit;
         public Boolean backupBeforeDelete;
         public String backupPrefix;
+        /** Orphans younger than this are kept; default 14 days, at least 1 hour. */
+        public Integer minAgeHours;
     }
 }

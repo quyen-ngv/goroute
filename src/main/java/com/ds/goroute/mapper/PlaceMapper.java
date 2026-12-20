@@ -2,6 +2,7 @@ package com.ds.goroute.mapper;
 
 import com.ds.goroute.dto.response.PlaceDetailRefreshCandidateResponse;
 import com.ds.goroute.entity.Place;
+import com.ds.goroute.entity.PlacePromotionRow;
 import com.ds.goroute.entity.PlaceTrendingRow;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
@@ -65,7 +66,14 @@ public interface PlaceMapper {
                                              @Param("placeGroups") List<String> placeGroups,
                                              @Param("days") int days,
                                              @Param("excludeAiTrips") boolean excludeAiTrips,
+                                             @Param("includePromoted") boolean includePromoted,
                                              @Param("limit") int limit);
+
+    int updatePromotion(@Param("id") UUID id, @Param("days") Integer days, @Param("priority") int priority);
+
+    PlacePromotionRow findPromotion(@Param("id") UUID id);
+
+    List<PlacePromotionRow> findActivePromotions(@Param("limit") int limit);
 
     /** What a map pin shows, for the given ids: its address and photos too. Public places only. */
     List<Place> findMapPinsByIds(@Param("ids") List<UUID> ids);
@@ -149,6 +157,12 @@ public interface PlaceMapper {
                                             @Param("placeGroups") List<String> placeGroups,
                                             @Param("ids") List<UUID> ids,
                                             @Param("limit") int limit);
+
+    /** How many places {@link #findActiveForAiWithinRadius} could offer in one tourist area (all groups). */
+    int countActiveForAiInArea(@Param("areaId") UUID areaId,
+                               @Param("areaLatitude") BigDecimal areaLatitude,
+                               @Param("areaLongitude") BigDecimal areaLongitude,
+                               @Param("areaRadiusKm") BigDecimal areaRadiusKm);
 
     void delete(@Param("id") UUID id);
 

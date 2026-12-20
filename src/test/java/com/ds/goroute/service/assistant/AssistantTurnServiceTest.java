@@ -349,7 +349,7 @@ class AssistantTurnServiceTest {
             AssistantReplyRequest reply = new AssistantReplyRequest();
             reply.setMarkdown("Có hai quán");
             reply.setPlaces(List.of(mapRef("GOONG", "g-1", "Lẩu Bò Ban Công"), ref(real, "Gần"),
-                    mapRef("GOONG", "g-1", "Lẩu Bò Ban Công"), mapRef("GOOGLE", "x", "Bịa")));
+                    mapRef("GOONG", "g-1", "Lẩu Bò Ban Công"), mapRef("HERE", "x", "Bịa")));
 
             service.complete(turnId, reply);
 

@@ -53,6 +53,8 @@ public class PlaceResponse {
     private Integer tripUseCount;
     /** Check-ins on the place (V225); recounted shortly after a check-in. */
     private Integer checkinCount;
+    /** True only in the trending list, on a place the console promoted (V302); absent otherwise. */
+    private Boolean promoted;
     private BigDecimal reviewRating;
     private BigDecimal adjustedRating;
     private BigDecimal placeOverallScore;

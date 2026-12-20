@@ -59,8 +59,12 @@ public interface ActivityMapper {
     int assignPlace(@Param("id") UUID id, @Param("placeId") String placeId, @Param("placeRefId") UUID placeRefId,
                     @Param("lat") BigDecimal lat, @Param("lng") BigDecimal lng);
 
+    int fillMissingLocation(@Param("id") UUID id, @Param("address") String address,
+                            @Param("lat") BigDecimal lat, @Param("lng") BigDecimal lng);
+
     int assignMapPlace(@Param("id") UUID id, @Param("tripId") UUID tripId, @Param("lat") BigDecimal lat,
                        @Param("lng") BigDecimal lng, @Param("mapboxId") String mapboxId);
+
 
     int setMapboxId(@Param("id") UUID id, @Param("tripId") UUID tripId, @Param("mapboxId") String mapboxId);
 

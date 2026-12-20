@@ -58,6 +58,16 @@ public class AiTripGenerationService {
     /** Same as above: absent in hand-built tests, which then search the plain 50 km circle as before. */
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private LocationImageRepository locationImageRepository;
+    /** Same as above: absent in hand-built tests, which then resolve with the catalogue and Goong/Mapbox only. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.ds.goroute.service.placelookup.GoogleMapsPlaceSearch googleMapsPlaceSearch;
+    /** Same as above: absent in hand-built tests, where saved stops are then not linked afterwards. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.ds.goroute.service.placelookup.ActivityPlaceLinker activityPlaceLinker;
+    /** Same as above: absent in hand-built tests, where the AI's order is saved as it came. Lazy: it reaches ActivityService. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    @org.springframework.context.annotation.Lazy
+    private com.ds.goroute.service.assistant.NewTripRebalancer newTripRebalancer;
     /** Outer bound of every candidate search; the destination's tourist area narrows it further. */
     private static final BigDecimal CANDIDATE_RADIUS_KM = BigDecimal.valueOf(50);
     private static final int MENU_ITEMS_FOR_AI = 10;
@@ -178,11 +188,11 @@ public class AiTripGenerationService {
         Map<UUID, PlaceTrendingRow> week = new HashMap<>();
         Map<UUID, PlaceTrendingRow> month = new HashMap<>();
         for (PlaceTrendingRow row : placeRepository.findTrendingUsage(request.getLatitude(), request.getLongitude(),
-                radiusMeters, groups, PlaceTrendingPeriod.WEEK.getDays(), true, TRENDING_PLACES_FOR_AI)) {
+                radiusMeters, groups, PlaceTrendingPeriod.WEEK.getDays(), true, false, TRENDING_PLACES_FOR_AI)) {
             week.put(row.getPlaceId(), row);
         }
         for (PlaceTrendingRow row : placeRepository.findTrendingUsage(request.getLatitude(), request.getLongitude(),
-                radiusMeters, groups, PlaceTrendingPeriod.MONTH.getDays(), true, TRENDING_PLACES_FOR_AI)) {
+                radiusMeters, groups, PlaceTrendingPeriod.MONTH.getDays(), true, false, TRENDING_PLACES_FOR_AI)) {
             month.put(row.getPlaceId(), row);
         }
         Set<UUID> ids = new LinkedHashSet<>(week.keySet());
@@ -205,6 +215,34 @@ public class AiTripGenerationService {
         log.info("AI trip trending: job {} groups={} area={} -> {} places ({} this week)", jobId, groups,
                 area == null ? null : area.getFullAddress(), result.size(), week.size());
         return result;
+    }
+
+    /**
+     * The travel regions of a destination picked as a whole country, so the worker can plan the
+     * trip city by city. A country has one centre point (Malaysia's lies in the sea between the
+     * peninsula and Borneo) and planning around it found no place at all. Each row carries how
+     * many catalogue places the planner could use there. Empty when the destination is not a
+     * COUNTRY row or the country has no regions.
+     */
+    public List<Map<String, Object>> countryRegions(UUID jobId, String attemptId, UUID locationImageId) {
+        verifyAttempt(mapper.findById(jobId), attemptId);
+        if (locationImageId == null || locationImageRepository == null) return List.of();
+        Optional<LocationImage> picked = locationImageRepository.findById(locationImageId);
+        if (picked.isEmpty() || picked.get().getKind() != com.ds.goroute.enums.LocationImageKind.COUNTRY) return List.of();
+        List<Map<String, Object>> rows = new ArrayList<>();
+        for (LocationImage region : locationImageRepository.findRegionsOfCountry(locationImageId)) {
+            Map<String, Object> row = new LinkedHashMap<>();
+            row.put("locationImageId", region.getId());
+            row.put("name", region.getFullAddress());
+            row.put("latitude", region.getLatitude());
+            row.put("longitude", region.getLongitude());
+            row.put("coverageRadiusKm", region.getCoverageRadiusKm());
+            row.put("priority", region.getPriority());
+            row.put("placeCount", placeRepository.countActiveForAiInArea(region));
+            rows.add(row);
+        }
+        log.info("AI trip country regions: job {} country={} -> {} regions", jobId, picked.get().getFullAddress(), rows.size());
+        return rows;
     }
 
     /**
@@ -238,7 +276,9 @@ public class AiTripGenerationService {
 
     /**
      * Resolve names discovered by cited Web research. Catalogue matches must be a unique exact
-     * normalized title; otherwise the requester's map provider (Goong or Mapbox) is queried
+     * normalized title; otherwise Google Maps is asked through the scraper's HTTP search (a hit
+     * whose Google place id is in the catalogue becomes that catalogue row, whatever its title),
+     * and after it the requester's map provider (Goong or Mapbox) is queried
      * server-side and is accepted only when its returned canonical name is also an exact
      * normalized match near the destination.  An
      * unresolved row deliberately has no address or coordinates.
@@ -282,6 +322,8 @@ public class AiTripGenerationService {
             row.put("externalResolutionVerified", false);
             return row;
         }
+        Map<String, Object> google = resolveOnGoogleMaps(candidate, latitude, longitude, area);
+        if (google != null) return google;
         Map<String, Object> external = resolveExternally(candidate, latitude, longitude, lookup);
         if (external != null) {
             return outsideArea(area, (BigDecimal) external.get("latitude"), (BigDecimal) external.get("longitude"))
@@ -342,6 +384,44 @@ public class AiTripGenerationService {
         PlaceLookupRouter router = placeLookupRouter != null ? placeLookupRouter
                 : new PlaceLookupRouter(placeLookupProviders, null);
         return router.providerFor(userId, latitude, longitude);
+    }
+
+    /**
+     * The first Google Maps hit that is the same venue by name, within 50 km: its catalogue row
+     * when the catalogue has that Google place id and the place is active, otherwise a verified
+     * location with Google's address and coordinates (or OUT_OF_AREA when it lies in another
+     * tourist area). Null when Google has no such hit or gave no answer; never throws.
+     */
+    private Map<String, Object> resolveOnGoogleMaps(AiTripCandidateResolutionRequest.Candidate candidate,
+                                                    BigDecimal latitude, BigDecimal longitude, LocationImage area) {
+        if (googleMapsPlaceSearch == null) return null;
+        try {
+            for (com.ds.goroute.service.placelookup.GoogleMapsPlace hit : googleMapsPlaceSearch.search(
+                    candidate.getTitle(), latitude, longitude, EXTERNAL_SEARCH_RADIUS_METERS, EXTERNAL_SEARCH_LIMIT)) {
+                if (!com.ds.goroute.service.placelookup.GoogleMapsPlaceSearch.sameVenue(candidate.getTitle(), hit.name())
+                        || haversineKm(latitude, longitude, hit.latitude(), hit.longitude()) > 50) continue;
+                if (outsideArea(area, hit.latitude(), hit.longitude())) return outOfAreaRow(candidate);
+                Place known = placeRepository.findByPlaceId(hit.placeId());
+                if (known != null) {
+                    if (known.getVisibilityStatus() != PlaceVisibilityStatus.ACTIVE) continue;
+                    Map<String, Object> row = catalogueRow(known);
+                    row.put("resolvedBy", "CATALOGUE");
+                    row.put("resolutionStatus", "RESOLVED");
+                    row.put("externalResolutionVerified", false);
+                    return row;
+                }
+                Map<String, Object> row = new LinkedHashMap<>();
+                row.put("googlePlaceId", hit.placeId()); row.put("title", hit.name()); row.put("address", hit.address());
+                row.put("latitude", hit.latitude()); row.put("longitude", hit.longitude());
+                row.put("placeGroup", candidate.getPlaceGroup()); row.put("category", hit.category());
+                row.put("resolvedBy", "GOOGLE_MAPS"); row.put("resolutionStatus", "RESOLVED");
+                row.put("externalResolutionVerified", true);
+                return row;
+            }
+        } catch (RuntimeException e) {
+            log.warn("AI trip Google Maps resolver gave no answer for '{}': {}", candidate.getTitle(), e.getClass().getSimpleName());
+        }
+        return null;
     }
 
     private Map<String, Object> resolveExternally(AiTripCandidateResolutionRequest.Candidate candidate,
@@ -409,15 +489,16 @@ public class AiTripGenerationService {
         if (terminal(job.getStatus())) throw new BusinessException(ErrorConstant.INVALID_PARAMETERS, "AI job is already terminal");
         AiTripGenerateRequest original = read(job.getRequestPayload(), AiTripGenerateRequest.class);
         validateItems(original, request.getItems());
+        List<AiTripDestinationRequest> stays = plannedStays(original, request.getDestinations());
         List<TripDestinationRequest> destinations = new ArrayList<>();
-        for (int i=0; i<original.getDestinations().size(); i++) {
-            AiTripDestinationRequest d = original.getDestinations().get(i);
+        for (int i=0; i<stays.size(); i++) {
+            AiTripDestinationRequest d = stays.get(i);
             String name=d.getName()==null||d.getName().isBlank()?original.getCityName():d.getName();
             destinations.add(TripDestinationRequest.builder().name(name).address(name)
                     .lat(d.getLatitude()).lng(d.getLongitude()).orderIndex(i).startDate(d.getStartDate()).endDate(d.getEndDate()).isPrimary(i==0).build());
         }
-        AiTripDestinationRequest first = original.getDestinations().get(0);
-        AiTripDestinationRequest last = original.getDestinations().get(original.getDestinations().size()-1);
+        AiTripDestinationRequest first = stays.get(0);
+        AiTripDestinationRequest last = stays.get(stays.size()-1);
         TripResponse trip = tripService.createTrip(CreateTripRequest.builder().name(original.getTripName() == null || original.getTripName().isBlank() ? original.getCityName() : original.getTripName())
                 .startDate(first.getStartDate()).endDate(last.getEndDate()).destination(original.getCityName())
                 .destinationLat(first.getLatitude()).destinationLng(first.getLongitude()).destinations(destinations)
@@ -437,6 +518,11 @@ public class AiTripGenerationService {
             }
             activityRepository.insert(activity);
         }
+        // Re-orders each day by travel before the trip is shown (straight-line, no map bill).
+        if (newTripRebalancer != null) newTripRebalancer.rebalance(trip.getId(), job.getUserId());
+        // After the commit, in the background: stops saved without a catalogue place are looked up
+        // on Google Maps and linked (or their place imported).
+        if (activityPlaceLinker != null) activityPlaceLinker.linkTripLater(trip.getId());
         int completed = mapper.markCompleted(jobId, job.getAttemptId(), trip.getId());
         log.info("AI trip commit: job {} COMPLETED -> trip {}", jobId, trip.getId());
         AiTripGenerationEvent event = event(job, "COMPLETED", "COMPLETED", 100, "ai_trip.completed", Map.of("tripId", trip.getId()));
@@ -513,6 +599,33 @@ public class AiTripGenerationService {
         if (s == null || s.length() <= max) return s;
         return s.substring(0, max - 1) + "…";
     }
+    /**
+     * The worker's city stays when they are a usable replacement for the requested destinations:
+     * located, in date order, and exactly covering the requested dates. Anything else keeps the
+     * request's own destinations, so a bad list can only lose the split, never the trip.
+     */
+    static List<AiTripDestinationRequest> plannedStays(AiTripGenerateRequest original, List<AiTripDestinationRequest> planned) {
+        List<AiTripDestinationRequest> requested = original.getDestinations();
+        if (planned == null || planned.isEmpty()) return requested;
+        LocalDate start = requested.get(0).getStartDate();
+        LocalDate end = requested.get(requested.size() - 1).getEndDate();
+        LocalDate previousStart = null;
+        for (AiTripDestinationRequest d : planned) {
+            if (d.getLatitude() == null || d.getLongitude() == null || d.getStartDate() == null || d.getEndDate() == null
+                    || d.getEndDate().isBefore(d.getStartDate()) || d.getStartDate().isBefore(start) || d.getEndDate().isAfter(end)
+                    || (previousStart != null && d.getStartDate().isBefore(previousStart))) {
+                log.warn("AI trip commit: planned stays ignored, {} is not a stay inside {}..{}", d.getName(), start, end);
+                return requested;
+            }
+            previousStart = d.getStartDate();
+        }
+        if (!planned.get(0).getStartDate().equals(start) || !planned.get(planned.size() - 1).getEndDate().equals(end)) {
+            log.warn("AI trip commit: planned stays ignored, they do not cover {}..{}", start, end);
+            return requested;
+        }
+        return planned;
+    }
+
     private void validateItems(AiTripGenerateRequest r, List<AiTripCommitRequest.Item> items) {
         int days = (int) ChronoUnit.DAYS.between(
                 r.getDestinations().get(0).getStartDate(),

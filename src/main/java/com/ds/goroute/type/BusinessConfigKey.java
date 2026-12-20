@@ -73,6 +73,8 @@ public enum BusinessConfigKey {
     AI_CREDIT_FALLBACK_CREDITS_PER_CALL("AI_CREDIT", "FALLBACK_CREDITS_PER_CALL", 20, 0, 100_000),
     /** Credits every trip creation costs: manual, clone, AI draft, Pengoo card (V262). */
     AI_CREDIT_TRIP_CREATION_COST("AI_CREDIT", "TRIP_CREATION_COST", 50, 0, 100_000),
+    /** Credits one Pengoo trip optimisation card costs, charged when the card is made (V306). */
+    AI_CREDIT_TRIP_OPTIMIZE_COST("AI_CREDIT", "TRIP_OPTIMIZE_COST", 20, 0, 100_000),
     /** Stars may be exchanged one way into credits. */
     AI_CREDIT_STAR_EXCHANGE_ENABLED("AI_CREDIT", "STAR_EXCHANGE_ENABLED", true),
     /** Credits one Star buys. */
@@ -203,6 +205,12 @@ public enum BusinessConfigKey {
     LEGAL_TERMS_VERSION("LEGAL", "TERMS_VERSION", "2.0"),
     /** Same as LEGAL_TERMS_VERSION, for the Privacy Policy. */
     LEGAL_PRIVACY_VERSION("LEGAL", "PRIVACY_VERSION", "2.0"),
+    /**
+     * Makes a granted ANALYTICS consent take effect for everyone; beta users' always does. While
+     * off, the answer is still recorded, but GET /consents/me reports it as false so the app
+     * collects nothing.
+     */
+    LEGAL_ANALYTICS_COLLECTION_ENABLED("LEGAL", "ANALYTICS_COLLECTION_ENABLED", false),
 
     // --- Chat assistant (Pengoo) ------------------------------------------------------
     /** Everyone may ask Pengoo; beta users (USER.BETA_USER) may ask while this is off. */
@@ -336,6 +344,10 @@ public enum BusinessConfigKey {
     // The app reads these through GET /v1/api/trips/{tripId}/track/context, not PUBLIC_CONFIG:
     // they only mean something once the user is inside a trip.
     TRACKER_ENABLED("TRACKER", "ENABLED", false),
+    /** Pengoo's optimize_trip tool and OPTIMIZE_PLAN card (beta users always on, V306). */
+    TRIP_OPTIMIZER_ENABLED("TRIP_OPTIMIZER", "ENABLED", false),
+    /** AI trip creation re-orders each day with the optimiser before saving (beta users always on, V309). */
+    TRIP_OPTIMIZER_ON_AI_TRIP("TRIP_OPTIMIZER", "ON_AI_TRIP", false),
     // Days before the first and after the last day of a trip that still accept points (TR-02).
     TRACKER_WINDOW_PAD_DAYS("TRACKER", "WINDOW_PAD_DAYS", 1, 0, 3),
     // A point whose reported accuracy is worse than this (m) is dropped, per recording mode.
@@ -458,6 +470,12 @@ public enum BusinessConfigKey {
     MAP_PROVIDER_BETA("MAP_PROVIDER", "BETA_PROVIDER", "MAPBOX"),
     /** Mapbox failing (5xx, 429, timeout) retries with Goong; Goong only knows Vietnam. */
     MAP_PROVIDER_FALLBACK_TO_GOONG("MAP_PROVIDER", "FALLBACK_TO_GOONG", true),
+    /**
+     * Server-side name lookups (AI trip Web candidates, Pengoo search_places, linking saved stops)
+     * ask Google Maps through the scraper's HTTP search first; Goong/Mapbox stay the fallback.
+     * Google refusing or the scraper being down is an empty answer, never an error.
+     */
+    MAP_PROVIDER_GOOGLE_MAPS_LOOKUP_ENABLED("MAP_PROVIDER", "GOOGLE_MAPS_LOOKUP_ENABLED", true),
 
     // --- Epic 06: ceiling on paid Mapbox calls for the whole system ---------------------
     // Counted per calendar month (UTC) and per day. At the cap the server stops calling Mapbox

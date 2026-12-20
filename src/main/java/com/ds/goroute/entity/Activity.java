@@ -60,6 +60,9 @@ public class Activity {
     private Boolean isStartingPoint;
     private LocalDateTime startingPointDate;
 
+    /** Kept in place by the Pengoo optimiser (V307); manual edits still move it. */
+    private Boolean isPinned;
+
     // Booking reference
     private UUID bookingId;
     private String bookingSource; // KLOOK, VIATOR, null for user-created

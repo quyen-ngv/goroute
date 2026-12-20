@@ -58,6 +58,11 @@ public interface AssistantRepository {
     boolean resolveProposal(UUID proposalId, String status, UUID resolvedBy, LocalDateTime resolvedAt,
                             UUID resultActivityId, String failureReason, UUID createdTripId);
 
+    void updateProposalPayload(UUID proposalId, String payload);
+
+    /** APPLIED to UNDONE; false when the proposal was not applied (another person undid it first). */
+    boolean undoProposal(UUID proposalId, UUID undoneBy, LocalDateTime undoneAt);
+
     /** NEW_TRIP and PLAN_DAYS proposals shown under the given messages. */
     List<AssistantProposal> findPlanProposalsOfMessages(List<UUID> messageIds);
 

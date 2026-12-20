@@ -52,6 +52,24 @@ class ImageStorageCleanupServiceTest {
     }
 
     @Test
+    void anAdminChosenAgeTakesOrphansYoungerThanFourteenDaysButNeverUnderAnHour() {
+        when(mapper.selectRows(anyString(), any())).thenReturn(List.of());
+        when(storage.extractObjectKey(anyString())).thenAnswer(call -> call.getArgument(0));
+        when(storage.listObjects("places/")).thenReturn(List.of(
+                new StorageService.StoredObject("places/trimmed-yesterday.webp",
+                        Instant.now().minus(Duration.ofDays(1))),
+                // An import may be between uploading this photo and writing its row.
+                new StorageService.StoredObject("places/importing-now.webp",
+                        Instant.now().minus(Duration.ofMinutes(10)))));
+
+        var result = service.cleanupOrphanedImages(
+                List.of("PLACE"), List.of("places/"), true, 500, false, null, Duration.ZERO);
+
+        assertThat(result.orphanKeys()).containsExactly("places/trimmed-yesterday.webp");
+        assertThat(result.keptTooNewObjectCount()).isEqualTo(1);
+    }
+
+    @Test
     void treatsAnUnknownWriteTimeAsBrandNew() {
         when(mapper.selectRows(anyString(), any())).thenReturn(List.of());
         when(storage.extractObjectKey(anyString())).thenAnswer(call -> call.getArgument(0));

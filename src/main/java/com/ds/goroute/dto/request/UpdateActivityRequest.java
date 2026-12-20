@@ -55,6 +55,7 @@ public class UpdateActivityRequest {
     private String description;
     private Boolean isAccommodation;
     private Boolean isStartingPoint;
+    private Boolean isPinned;
     private LocalDateTime startingPointDate;
 
     // Ignore expenses field if sent from frontend

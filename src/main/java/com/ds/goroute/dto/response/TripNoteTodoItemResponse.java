@@ -21,6 +21,8 @@ public class TripNoteTodoItemResponse {
     /** Who ticked it; null while not done. */
     private UserResponse doneBy;
     private LocalDateTime doneAt;
+    /** The reminder's instant, or null. */
+    private java.time.OffsetDateTime remindAt;
     private List<UserResponse> assignees;
     private LocalDateTime createdAt;
 }

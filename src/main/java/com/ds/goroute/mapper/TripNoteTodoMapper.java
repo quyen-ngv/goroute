@@ -26,6 +26,9 @@ public interface TripNoteTodoMapper {
 
     int softDeleteItem(@Param("id") UUID id);
 
+    List<TripNoteTodoItem> selectDueReminders(@Param("from") java.time.OffsetDateTime from,
+                                              @Param("to") java.time.OffsetDateTime to);
+
     int softDeleteItemsByNoteId(@Param("noteId") UUID noteId);
 
     List<TripNoteTodoAssignee> selectAssigneesByItemIds(@Param("itemIds") Collection<UUID> itemIds);

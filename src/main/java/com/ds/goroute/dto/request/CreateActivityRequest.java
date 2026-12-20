@@ -71,4 +71,10 @@ public class CreateActivityRequest {
      * one, and its cover photo.
      */
     private UUID localEventId;
+
+    /**
+     * Set when this stop is a wish being put on a day: the wish list item of this trip to remove
+     * once the activity exists (epic 02, S08). An id that is not a live item of the trip is ignored.
+     */
+    private UUID wishlistItemId;
 }

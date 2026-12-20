@@ -168,7 +168,25 @@ public class NotificationServiceImpl implements NotificationService {
      * handed to the executor straight away.
      */
     private void pushAfterCommit(UUID userId, NotificationType type, Map<String, Object> payload) {
-        Runnable push = () -> sendPushNotification(userId, type, payload);
+        afterCommit(userId, () -> sendPushNotification(userId, type, payload));
+    }
+
+    /**
+     * Puts the app icon count right once reading or removing notifications lowered it. A push
+     * sets the count when it arrives, so without this the icon kept the old number after "read
+     * all" until the next push.
+     */
+    private void syncBadgeAfterCommit(UUID userId) {
+        afterCommit(userId, () -> {
+            try {
+                firebaseService.syncBadge(userId);
+            } catch (RuntimeException e) {
+                log.debug("Badge sync failed for user {}: {}", userId, e.getMessage());
+            }
+        });
+    }
+
+    private void afterCommit(UUID userId, Runnable push) {
         if (!TransactionSynchronizationManager.isSynchronizationActive()) {
             notificationExecutor.execute(push);
             return;
@@ -220,6 +238,7 @@ public class NotificationServiceImpl implements NotificationService {
             throw new BusinessException(ErrorConstant.NOT_FOUND, "Notification not found");
         }
         changePublisher.listChanged(userId);
+        syncBadgeAfterCommit(userId);
 
         // Invalidate unread count cache
         // Notification notification = notificationRepository.findById(notificationId);
@@ -236,6 +255,8 @@ public class NotificationServiceImpl implements NotificationService {
         if (notificationRepository.markAllAsRead(userId, tripId) > 0) {
             changePublisher.listChanged(userId);
         }
+        // Also when nothing was unread: the icon may still show a count a push left.
+        syncBadgeAfterCommit(userId);
     }
 
     @Override
@@ -246,6 +267,7 @@ public class NotificationServiceImpl implements NotificationService {
             throw new BusinessException(ErrorConstant.NOT_FOUND, "Notification not found");
         }
         changePublisher.listChanged(userId);
+        syncBadgeAfterCommit(userId);
     }
 
     @Override

@@ -10,6 +10,7 @@ import com.ds.goroute.exception.BusinessException;
 import com.ds.goroute.repository.AssistantRepository;
 import com.ds.goroute.repository.UserConsentRepository;
 import com.ds.goroute.repository.UserRepository;
+import com.ds.goroute.service.BetaAccessService;
 import com.ds.goroute.service.BusinessConfigService;
 import com.ds.goroute.type.BusinessConfigKey;
 import org.junit.jupiter.api.BeforeEach;
@@ -44,12 +45,13 @@ class ConsentServiceTest {
     @Mock private UserRepository users;
     @Mock private BusinessConfigService config;
     @Mock private AssistantRepository assistant;
+    @Mock private BetaAccessService betaAccess;
 
     private ConsentService service;
 
     @BeforeEach
     void setUp() {
-        service = new ConsentService(consents, users, config, assistant);
+        service = new ConsentService(consents, users, config, assistant, betaAccess);
         when(config.getText(BusinessConfigKey.LEGAL_TERMS_VERSION)).thenReturn("2.0");
         when(config.getText(BusinessConfigKey.LEGAL_PRIVACY_VERSION)).thenReturn("2.0");
         when(consents.findLatestByUser(USER)).thenReturn(List.of());
@@ -86,6 +88,34 @@ class ConsentServiceTest {
 
         assertThat(state.isNeedsAcceptance()).isFalse();
         assertThat(state.getAnalytics()).isFalse();
+    }
+
+    @Test
+    void aGrantedAnalyticsAnswerIsKeptButCollectsNothingWhileTheSwitchIsOff() {
+        when(consents.findLatestByUser(USER)).thenReturn(List.of(row(ConsentPurpose.ANALYTICS, true, null)));
+
+        assertThat(service.state(USER).getAnalytics()).isFalse();
+    }
+
+    @Test
+    void aGrantedAnalyticsAnswerCollectsForABetaUserOrOnceTheSwitchIsOn() {
+        when(consents.findLatestByUser(USER)).thenReturn(List.of(row(ConsentPurpose.ANALYTICS, true, null)));
+
+        when(betaAccess.isBetaUser(USER)).thenReturn(true);
+        assertThat(service.state(USER).getAnalytics()).isTrue();
+
+        when(betaAccess.isBetaUser(USER)).thenReturn(false);
+        when(config.getBoolean(BusinessConfigKey.LEGAL_ANALYTICS_COLLECTION_ENABLED)).thenReturn(true);
+        assertThat(service.state(USER).getAnalytics()).isTrue();
+    }
+
+    @Test
+    void theSwitchNeverCollectsFromSomeoneWhoSaidNo() {
+        when(consents.findLatestByUser(USER)).thenReturn(List.of(row(ConsentPurpose.ANALYTICS, false, null)));
+        when(config.getBoolean(BusinessConfigKey.LEGAL_ANALYTICS_COLLECTION_ENABLED)).thenReturn(true);
+        when(betaAccess.isBetaUser(USER)).thenReturn(true);
+
+        assertThat(service.state(USER).getAnalytics()).isFalse();
     }
 
     @Test

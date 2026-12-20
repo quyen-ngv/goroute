@@ -30,6 +30,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.authentication.AnonymousAuthenticationToken;
 import org.springframework.security.core.Authentication;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.*;
@@ -105,14 +106,32 @@ public class PlaceController extends BaseController {
                 .anyMatch(authority -> "ROLE_ADMIN".equals(authority.getAuthority()));
     }
 
+    /** Widest radius, in km, a signed-in user's search without a keyword may list INACTIVE places in. */
+    private static final BigDecimal NEARBY_INACTIVE_MAX_RADIUS_KM = BigDecimal.valueOf(50);
+
+    private static boolean isSignedIn(Authentication authentication) {
+        return authentication != null && authentication.isAuthenticated()
+                && !(authentication instanceof AnonymousAuthenticationToken);
+    }
+
     /**
-     * Whether a radius search may return INACTIVE places. The app asks for them only with a
-     * keyword (check-in and Explore look a named place up even before an operator turns it on);
-     * without one, the flag would let anyone list every hidden place of an area, so only an
-     * admin gets that.
+     * Whether a radius search may return INACTIVE places. With a keyword anyone may (check-in
+     * and Explore look a named place up even before an operator turns it on). Without one, a
+     * signed-in user may within {@link #NEARBY_INACTIVE_MAX_RADIUS_KM}: the check-in composer
+     * lists every catalogue place around the author, hidden ones too, so the visit is tied to
+     * the place and not to a bare pin. Wider than that, or signed out, the flag would list the
+     * hidden places of a whole region, so only an admin gets that.
      */
-    private static boolean mayIncludeInactive(boolean includeInactive, String keyword, Authentication authentication) {
-        return includeInactive && ((keyword != null && !keyword.isBlank()) || isAdmin(authentication));
+    private static boolean mayIncludeInactive(boolean includeInactive, String keyword, BigDecimal radius,
+                                              Authentication authentication) {
+        if (!includeInactive) {
+            return false;
+        }
+        if ((keyword != null && !keyword.isBlank()) || isAdmin(authentication)) {
+            return true;
+        }
+        return isSignedIn(authentication) && radius != null
+                && radius.compareTo(NEARBY_INACTIVE_MAX_RADIUS_KM) <= 0;
     }
 
     @GetMapping("/detail-refresh-candidates")
@@ -163,7 +182,7 @@ public class PlaceController extends BaseController {
                 keyword, latitude, longitude, radius, category, placeGroups, PlaceSubType.filterCodes(subTypes),
                 minRating, sortBy != null ? sortBy : (sortByRating ? PlaceSearchSort.RATING : PlaceSearchSort.RELEVANCE),
                 citySlug, foodIds, excludeLinkedFoodPlaces,
-                mayIncludeInactive(includeInactive, keyword, authentication), minLuceneScore, page, size);
+                mayIncludeInactive(includeInactive, keyword, radius, authentication), minLuceneScore, page, size);
         // The search cache is shared by callers a few metres apart: distance is this caller's own.
         return ResponseEntity.ok(ofSucceeded(PlaceService.withDistanceFrom(responses, latitude, longitude)));
     }
@@ -199,7 +218,7 @@ public class PlaceController extends BaseController {
                 keyword, latitude, longitude, radius, category, placeGroups, PlaceSubType.filterCodes(subTypes),
                 minRating, sortBy != null ? sortBy : (sortByRating ? PlaceSearchSort.RATING : PlaceSearchSort.RELEVANCE),
                 citySlug, foodIds, excludeLinkedFoodPlaces,
-                mayIncludeInactive(includeInactive, keyword, authentication), minLuceneScore, page, size)));
+                mayIncludeInactive(includeInactive, keyword, radius, authentication), minLuceneScore, page, size)));
     }
 
     /**

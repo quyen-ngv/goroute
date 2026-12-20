@@ -71,6 +71,9 @@ public class ActivityResponse {
     private Boolean isStartingPoint;
     private LocalDateTime startingPointDate;
 
+    /** The optimiser never moves a pinned activity. */
+    private Boolean isPinned;
+
     // Expense tracking
     private BigDecimal actualSpent;
     private Integer expenseCount;

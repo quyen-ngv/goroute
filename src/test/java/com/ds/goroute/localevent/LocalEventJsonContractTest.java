@@ -73,7 +73,8 @@ class LocalEventJsonContractTest {
         expected.addAll(List.of("summary", "description", "language", "tags", "sessions", "scheduleNote",
                 "lunarDateText", "previousStartAt", "attendanceMode", "onlineUrl", "placeId", "provinceCode",
                 "wardCode", "priceNote", "ticketUrl", "organizerName", "organizerUrl", "performers", "minAge",
-                "endAtEstimated", "source", "sourceUrl", "updatedAt", "images"));
+                "endAtEstimated", "source", "sourceUrl", "updatedAt", "images", "translated", "original",
+                "translationLocale", "translationSource"));
         assertThat(keys(json)).containsExactlyInAnyOrderElementsOf(expected);
     }
 

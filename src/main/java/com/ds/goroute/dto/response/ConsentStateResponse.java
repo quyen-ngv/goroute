@@ -26,6 +26,11 @@ public class ConsentStateResponse {
      * accepted), so the screen says the documents changed rather than welcoming them.
      */
     private boolean existingAccount;
+    /**
+     * The answer in effect, not the stored one: a yes reads as false while collection is switched
+     * off (LEGAL.ANALYTICS_COLLECTION_ENABLED) and the person is not a beta user. The released app
+     * turns analytics and crash reports on from this field alone.
+     */
     private Boolean analytics;
     private Boolean assistantMemory;
     private Boolean profileSearchIndexing;

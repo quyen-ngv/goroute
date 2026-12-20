@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd" >
+<mapper namespace="com.ds.goroute.mapper.DailyActiveUserMapper">
+
+    <!-- last_login_at is a TIMESTAMP written with NOW() in the session time zone, so today's
+         Vietnam midnight is converted back to that zone (::timestamp) before comparing.
+         GET /users/me refreshes it at most every 5 minutes on each app open. -->
+    <sql id="activeToday">
+        SELECT count(*)::int
+        FROM users
+        WHERE deleted_at IS NULL
+          AND last_login_at &gt;= (date_trunc('day', NOW() AT TIME ZONE 'Asia/Ho_Chi_Minh')
+                                   AT TIME ZONE 'Asia/Ho_Chi_Minh')::timestamp
+    </sql>
+
+    <select id="countToday" resultType="int">
+        <include refid="activeToday"/>
+    </select>
+
+    <select id="snapshotToday" resultType="int" useCache="false" flushCache="true">
+        INSERT INTO daily_active_users (stat_date, user_count, computed_at)
+        VALUES ((NOW() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date, (<include refid="activeToday"/>), CURRENT_TIMESTAMP)
+        ON CONFLICT (stat_date) DO UPDATE
+        SET user_count = EXCLUDED.user_count,
+            computed_at = EXCLUDED.computed_at
+        RETURNING user_count
+    </select>
+</mapper>

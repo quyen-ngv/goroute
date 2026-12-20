@@ -266,10 +266,11 @@
         <id property="placeId" column="place_id"/>
         <result property="visitedAt" column="visited_at"/>
         <result property="removedAt" column="removed_at"/>
+        <result property="note" column="note"/>
     </resultMap>
 
     <select id="findMarksByUserId" resultMap="SavedPlaceMarkResultMap">
-        SELECT user_id, place_id, visited_at, removed_at
+        SELECT user_id, place_id, visited_at, removed_at, note
         FROM saved_place_marks
         WHERE user_id = #{userId}
     </select>
@@ -289,6 +290,14 @@
         WHERE user_id = #{userId}
           AND place_id = #{placeId}
     </update>
+
+    <insert id="setNote">
+        INSERT INTO saved_place_marks (user_id, place_id, note, updated_at)
+        VALUES (#{userId}, #{placeId}, #{note}, NOW())
+        ON CONFLICT (user_id, place_id) DO UPDATE
+        SET note = EXCLUDED.note,
+            updated_at = EXCLUDED.updated_at
+    </insert>
 
     <insert id="markRemoved">
         INSERT INTO saved_place_marks (user_id, place_id, removed_at, updated_at)

@@ -28,4 +28,7 @@ public class TodoItemRequest {
 
     /** Trip members to assign; may be empty. */
     private List<UUID> assigneeIds;
+
+    /** Push a reminder at this instant; null for none. */
+    private java.time.OffsetDateTime remindAt;
 }

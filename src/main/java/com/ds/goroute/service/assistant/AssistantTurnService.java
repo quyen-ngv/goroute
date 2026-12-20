@@ -193,9 +193,14 @@ public class AssistantTurnService {
                         .map(AssistantMapPlace::toRef).orElse(null));
             }
         });
-        for (UUID proposalId : proposals.createFromReply(turn, conversationTripId, reply.getProposals())) {
+        List<UUID> createdProposals = proposals.createFromReply(turn, conversationTripId, reply.getProposals());
+        for (UUID proposalId : createdProposals) {
             blocks.add(Map.of("kind", "PROPOSAL", "proposalId", proposalId.toString()));
         }
+        // Pengoo drafted changes and none survived: its words promise something there is no
+        // button for, so the answer says so instead of leaving the reader to look for it.
+        boolean proposalsLost = reply.getProposals() != null && !reply.getProposals().isEmpty()
+                && createdProposals.isEmpty();
         List<String> suggestions = suggestions(reply.getSuggestions()).stream()
                 .map(this::allowed).filter(java.util.Objects::nonNull).toList();
         blocks.addAll(actions.blocks(turn, reply.getActions(), this::allowed));
@@ -207,6 +212,7 @@ public class AssistantTurnService {
         String text = stoppedForCredit && (reply.getMarkdown() == null || reply.getMarkdown().isBlank())
                 ? AssistantNotices.creditStopped(turn.getLocale())
                 : answerText(reply.getMarkdown(), turn.getLocale());
+        if (proposalsLost) text = text + "\n\n" + AssistantNotices.proposalsDropped(turn.getLocale());
 
         MarketplaceMessageResponse message = chatService.postAssistantMessage(conversation.getId(),
                 text, blocks,

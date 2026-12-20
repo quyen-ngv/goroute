@@ -2,6 +2,7 @@ package com.ds.goroute.repository;
 
 import com.ds.goroute.dto.response.PlaceDetailRefreshCandidateResponse;
 import com.ds.goroute.entity.Place;
+import com.ds.goroute.entity.PlacePromotionRow;
 import com.ds.goroute.entity.PlaceTrendingRow;
 import org.apache.ibatis.annotations.Param;
 
@@ -58,10 +59,21 @@ public interface PlaceRepository {
 
     /**
      * Public places within {@code radiusMeters} of the point that trips or check-ins used in the
-     * last {@code days} days, most used first, at most {@code limit}.
+     * last {@code days} days, most used first, at most {@code limit}. With {@code includePromoted}
+     * the area's places promoted right now lead the list, used or not.
      */
     List<PlaceTrendingRow> findTrendingUsage(BigDecimal latitude, BigDecimal longitude, BigDecimal radiusMeters,
-                                             List<String> placeGroups, int days, boolean excludeAiTrips, int limit);
+                                             List<String> placeGroups, int days, boolean excludeAiTrips,
+                                             boolean includePromoted, int limit);
+
+    /** Promotes the place for {@code days} days from now; {@code days == null} ends the promotion. False when no such place. */
+    boolean updatePromotion(UUID id, Integer days, int priority);
+
+    /** The place's promotion as it stands now (no end date when it is not promoted); empty when no such place. */
+    Optional<PlacePromotionRow> findPromotion(UUID id);
+
+    /** Places promoted right now, highest priority first. */
+    List<PlacePromotionRow> findActivePromotions(int limit);
 
     /** Map-pin columns for the ids that a guest may see, in no particular order. */
     List<Place> findMapPinsByIds(List<UUID> ids);
@@ -139,6 +151,9 @@ public interface PlaceRepository {
      */
     List<Place> findActiveForAiInArea(BigDecimal latitude, BigDecimal longitude, BigDecimal radiusKm,
                                       com.ds.goroute.entity.LocationImage area, List<String> placeGroups, int limit);
+
+    /** How many places the AI planner could be offered in one tourist area; 0 for an area without coordinates. */
+    int countActiveForAiInArea(com.ds.goroute.entity.LocationImage area);
 
     /** {@link #findActiveForAiInArea} limited to the given place ids (an empty list finds nothing). */
     List<Place> findActiveForAiInArea(BigDecimal latitude, BigDecimal longitude, BigDecimal radiusKm,

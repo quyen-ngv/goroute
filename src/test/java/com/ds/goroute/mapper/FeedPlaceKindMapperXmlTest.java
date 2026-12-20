@@ -56,8 +56,10 @@ class FeedPlaceKindMapperXmlTest {
 
             assertThat(collapse(bound.getSql()))
                     .as(statement)
-                    .contains("AND EXISTS ( SELECT 1 FROM places kp WHERE kp.id = user_checkins.place_id "
-                            + "AND kp.sub_types && ARRAY[ ? ]::varchar[] )")
+                    .contains("AND ( EXISTS ( SELECT 1 FROM places kp WHERE kp.id = user_checkins.place_id "
+                            + "AND kp.sub_types && ARRAY[ ? ]::varchar[] ) OR (user_checkins.place_id IS NULL "
+                            + "AND user_checkins.place_kind IS NOT NULL AND "
+                            + "goroute_checkin_kind_sub_types(user_checkins.place_kind) && ARRAY[ ? ]::varchar[] ) )")
                     .doesNotContain("kp.place_group");
             assertThat(properties(bound)).as(statement).contains("kindSubType");
         }

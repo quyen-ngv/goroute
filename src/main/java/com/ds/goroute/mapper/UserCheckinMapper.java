@@ -70,6 +70,7 @@ public interface UserCheckinMapper {
 
     List<UserCheckin> findByUser(@Param("userId") UUID userId,
                                  @Param("includePrivate") boolean includePrivate,
+                                 @Param("byPosted") boolean byPosted,
                                  @Param("limit") int limit,
                                  @Param("offset") int offset);
 

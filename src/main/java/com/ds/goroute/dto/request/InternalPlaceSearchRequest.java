@@ -10,6 +10,8 @@ import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
+import java.util.List;
+
 /** Scrape worker request: find a place by free text in the catalogue, then through Mapbox. */
 @Data
 @Builder
@@ -29,4 +31,15 @@ public class InternalPlaceSearchRequest {
     @Min(1)
     @Max(10)
     private Integer limit;
+
+    /**
+     * The city and region the source places the spot in ("Đà Lạt", "Lâm Đồng"). With them, a
+     * catalogue place counts only when its address is in one of them: a chain's branch in
+     * another city is not the place meant.
+     */
+    @Size(max = 5)
+    private List<@Size(max = 120) String> areaHints;
+
+    /** Asks the map provider straight away: a retry after the catalogue's answer did not convince. */
+    private Boolean skipCatalog;
 }

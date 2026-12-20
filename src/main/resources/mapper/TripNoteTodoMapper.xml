@@ -11,6 +11,7 @@
         <result column="is_done" property="isDone" jdbcType="BOOLEAN"/>
         <result column="done_by" property="doneBy" javaType="java.util.UUID" jdbcType="OTHER"/>
         <result column="done_at" property="doneAt" jdbcType="TIMESTAMP"/>
+        <result column="remind_at" property="remindAt" javaType="java.time.OffsetDateTime"/>
         <result column="created_by" property="createdBy" javaType="java.util.UUID" jdbcType="OTHER"/>
         <result column="created_at" property="createdAt" jdbcType="TIMESTAMP"/>
         <result column="updated_at" property="updatedAt" jdbcType="TIMESTAMP"/>
@@ -22,7 +23,7 @@
     </resultMap>
 
     <sql id="ItemColumns">
-        id, note_id, trip_id, text, sort_order, is_done, done_by, done_at, created_by, created_at, updated_at
+        id, note_id, trip_id, text, sort_order, is_done, done_by, done_at, remind_at, created_by, created_at, updated_at
     </sql>
 
     <select id="selectItemById" resultMap="ItemResultMap">
@@ -52,9 +53,10 @@
 
     <insert id="insertItem" parameterType="com.ds.goroute.entity.TripNoteTodoItem">
         INSERT INTO trip_note_todo_items (id, note_id, trip_id, text, sort_order, is_done, done_by, done_at,
-                                          created_by, created_at, updated_at, is_deleted)
+                                          remind_at, created_by, created_at, updated_at, is_deleted)
         VALUES (#{id,javaType=java.util.UUID,jdbcType=OTHER}, #{noteId,javaType=java.util.UUID,jdbcType=OTHER},
                 #{tripId,javaType=java.util.UUID,jdbcType=OTHER}, #{text}, #{sortOrder}, FALSE, NULL, NULL,
+                #{remindAt,javaType=java.time.OffsetDateTime},
                 #{createdBy,javaType=java.util.UUID,jdbcType=OTHER}, NOW(), NOW(), FALSE)
     </insert>
 
@@ -64,9 +66,23 @@
             is_done = #{isDone,jdbcType=BOOLEAN},
             done_by = #{doneBy,javaType=java.util.UUID,jdbcType=OTHER},
             done_at = #{doneAt,jdbcType=TIMESTAMP},
+            remind_at = #{remindAt,javaType=java.time.OffsetDateTime},
             updated_at = NOW()
         WHERE id = #{id,javaType=java.util.UUID,jdbcType=OTHER} AND is_deleted = FALSE
     </update>
+
+    <!-- Reminders falling in (from, to]: items not done, on a live note. -->
+    <select id="selectDueReminders" resultMap="ItemResultMap">
+        SELECT i.id, i.note_id, i.trip_id, i.text, i.sort_order, i.is_done, i.done_by, i.done_at, i.remind_at,
+               i.created_by, i.created_at, i.updated_at
+        FROM trip_note_todo_items i
+        JOIN trip_notes n ON n.id = i.note_id
+        WHERE i.remind_at IS NOT NULL AND i.is_done = FALSE AND i.is_deleted = FALSE
+          AND i.remind_at &gt; #{from} AND i.remind_at &lt;= #{to}
+          AND n.is_deleted = FALSE
+        ORDER BY i.remind_at
+        LIMIT 500
+    </select>
 
     <update id="softDeleteItem">
         UPDATE trip_note_todo_items SET is_deleted = TRUE, updated_at = NOW()

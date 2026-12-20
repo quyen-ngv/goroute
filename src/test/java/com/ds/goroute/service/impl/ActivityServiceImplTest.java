@@ -1,10 +1,12 @@
 package com.ds.goroute.service.impl;
 
+import com.ds.goroute.dto.request.BulkActivityRequest;
 import com.ds.goroute.dto.request.ReorderActivitiesRequest;
 import com.ds.goroute.dto.response.ActivityResponse;
 import com.ds.goroute.entity.Activity;
 import com.ds.goroute.entity.Place;
 import com.ds.goroute.entity.Trip;
+import com.ds.goroute.exception.BusinessException;
 import com.ds.goroute.repository.ActivityRepository;
 import com.ds.goroute.repository.CheckinRepository;
 import com.ds.goroute.repository.ExpenseRepository;
@@ -20,6 +22,7 @@ import com.ds.goroute.service.TripRealtimePublisher;
 import com.ds.goroute.service.notification.NotificationHelper;
 import com.ds.goroute.service.redis.RedisService;
 import com.ds.goroute.type.ActivityStatus;
+import com.ds.goroute.type.TripRealtimeEventType;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
@@ -27,10 +30,12 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verify;
@@ -122,6 +127,50 @@ class ActivityServiceImplTest {
         service.reorderActivities(tripId, new ReorderActivitiesRequest(), userId);
 
         verify(tripAccessGuard).requireEditAccess(tripId, userId);
+        verifyNoInteractions(tripRealtimePublisher);
+    }
+
+    @Test
+    void bulkMoveMovesEveryActivityToTheDayAndPublishesOnce() {
+        UUID tripId = UUID.randomUUID();
+        UUID userId = UUID.randomUUID();
+        Activity first = Activity.builder().id(UUID.randomUUID()).tripId(tripId).dayNumber(1).build();
+        Activity multiDay = Activity.builder().id(UUID.randomUUID()).tripId(tripId).dayNumber(1).endDayNumber(2).build();
+        Activity other = Activity.builder().id(UUID.randomUUID()).tripId(tripId).dayNumber(1).build();
+        when(tripAccessGuard.requireEditAccess(tripId, userId)).thenReturn(Trip.builder().id(tripId)
+                .startDate(LocalDate.of(2027, 1, 1)).endDate(LocalDate.of(2027, 1, 4)).build());
+        when(activityRepository.findByTripId(tripId)).thenReturn(List.of(first, multiDay, other));
+
+        var result = service.bulkUpdate(tripId, BulkActivityRequest.builder().action(BulkActivityRequest.Action.MOVE)
+                .activityIds(List.of(first.getId(), multiDay.getId())).toDayNumber(3).build(), userId);
+
+        assertThat(result.getChanged()).isEqualTo(2);
+        assertThat(first.getDayNumber()).isEqualTo(3);
+        assertThat(multiDay.getDayNumber()).isEqualTo(3);
+        assertThat(multiDay.getEndDayNumber()).isEqualTo(4);
+        assertThat(other.getDayNumber()).isEqualTo(1);
+        verify(activityRepository).updateById(first);
+        verify(activityRepository).updateById(multiDay);
+        verify(tripRealtimePublisher).publishAfterCommit(TripRealtimeEventType.ACTIVITY_REORDERED, tripId, null, userId);
+    }
+
+    @Test
+    void bulkRefusesAnIdOfAnotherTripAndADayOutsideTheTrip() {
+        UUID tripId = UUID.randomUUID();
+        UUID userId = UUID.randomUUID();
+        Activity mine = Activity.builder().id(UUID.randomUUID()).tripId(tripId).dayNumber(1).build();
+        when(tripAccessGuard.requireEditAccess(tripId, userId)).thenReturn(Trip.builder().id(tripId)
+                .startDate(LocalDate.of(2027, 1, 1)).endDate(LocalDate.of(2027, 1, 2)).build());
+        when(activityRepository.findByTripId(tripId)).thenReturn(List.of(mine));
+
+        assertThatThrownBy(() -> service.bulkUpdate(tripId, BulkActivityRequest.builder()
+                .action(BulkActivityRequest.Action.DELETE).activityIds(List.of(mine.getId(), UUID.randomUUID())).build(), userId))
+                .isInstanceOf(BusinessException.class);
+        assertThatThrownBy(() -> service.bulkUpdate(tripId, BulkActivityRequest.builder()
+                .action(BulkActivityRequest.Action.MOVE).activityIds(List.of(mine.getId())).toDayNumber(3).build(), userId))
+                .isInstanceOf(BusinessException.class);
+        verify(activityRepository, never()).deleteById(any());
+        verify(activityRepository, never()).updateById(any());
         verifyNoInteractions(tripRealtimePublisher);
     }
 }

@@ -137,6 +137,49 @@ class TripDayServiceTest {
     }
 
     @Test
+    void aDuplicatedDayCopiesItsStopsIntoANewDayRightAfterIt() {
+        UUID lunch = UUID.randomUUID();
+        when(activities.findByTripId(TRIP)).thenReturn(List.of(
+                Activity.builder().id(lunch).tripId(TRIP).dayNumber(2).name("Mì Quảng").isPinned(true)
+                        .startTime(java.time.LocalTime.of(12, 0)).build(),
+                Activity.builder().id(UUID.randomUUID()).tripId(TRIP).dayNumber(2).isStartingPoint(true).build(),
+                Activity.builder().id(UUID.randomUUID()).tripId(TRIP).dayNumber(3).build()));
+
+        int copied = tripDays.duplicateDay(TRIP, 2, EDITOR);
+
+        assertThat(copied).isEqualTo(1);
+        verify(activities).relayoutDays(TRIP, 4, Map.of(3, 4, 4, 5), 0, 0);
+        assertThat(tripUpdate().getEndDate()).isEqualTo(nov(5));
+        ArgumentCaptor<Activity> copy = ArgumentCaptor.forClass(Activity.class);
+        verify(activities).insert(copy.capture());
+        assertThat(copy.getValue())
+                .extracting(Activity::getDayNumber, Activity::getName, Activity::getStartTime, Activity::getIsPinned,
+                        Activity::getAddedBy)
+                .containsExactly(3, "Mì Quảng", java.time.LocalTime.of(12, 0), false, EDITOR);
+        assertThat(copy.getValue().getId()).isNotEqualTo(lunch);
+    }
+
+    @Test
+    void aCopiedActivityLandsOnTheChosenDayAndAForeignOneIsRefused() {
+        UUID stop = UUID.randomUUID();
+        when(activities.findById(stop)).thenReturn(java.util.Optional.of(Activity.builder().id(stop).tripId(TRIP)
+                .dayNumber(1).name("Chợ Hàn").isPinned(true).build()));
+        UUID foreign = UUID.randomUUID();
+        when(activities.findById(foreign)).thenReturn(java.util.Optional.of(Activity.builder().id(foreign)
+                .tripId(UUID.randomUUID()).dayNumber(1).build()));
+
+        UUID copyId = tripDays.copyActivity(TRIP, stop, 3, EDITOR);
+
+        ArgumentCaptor<Activity> copy = ArgumentCaptor.forClass(Activity.class);
+        verify(activities).insert(copy.capture());
+        assertThat(copy.getValue().getId()).isEqualTo(copyId).isNotEqualTo(stop);
+        assertThat(copy.getValue()).extracting(Activity::getDayNumber, Activity::getName, Activity::getIsPinned)
+                .containsExactly(3, "Chợ Hàn", false);
+        assertThatThrownBy(() -> tripDays.copyActivity(TRIP, foreign, 2, EDITOR)).isInstanceOf(BusinessException.class);
+        assertThatThrownBy(() -> tripDays.copyActivity(TRIP, stop, 5, EDITOR)).isInstanceOf(BusinessException.class);
+    }
+
+    @Test
     void shiftingTheTripTakesTheOutsideActivitiesAlong() {
         tripDays.shiftDates(TRIP, nov(8), EDITOR);
 

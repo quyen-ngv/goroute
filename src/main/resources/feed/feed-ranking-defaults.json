@@ -114,6 +114,9 @@
     "onceFactor": 0.25,
     "openedFactor": 0.15,
     "chipFactor": 0.7,
+    "servedFactor": 0.6,
+    "servedMaxTimes": 6,
+    "servedWindowHours": 24,
     "limit": 5000
   },
   "rerank": {

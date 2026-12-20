@@ -706,6 +706,15 @@ public class UserCheckinServiceImpl implements UserCheckinService {
 
     @Override
     @Transactional(readOnly = true)
+    public List<UserCheckinResponse> byUser(UUID viewerId, UUID userId, boolean byPosted, int page, int size) {
+        if (!byPosted) return byUser(viewerId, userId, page, size);
+        boolean includePrivate = userId.equals(viewerId);
+        return toResponses(checkinRepository.findByUser(userId, includePrivate, true,
+                boundedSize(size), boundedPage(page) * boundedSize(size)), Set.of(), viewerId);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     public List<UserCheckinResponse> byPlace(UUID viewerId, UUID placeId, int page, int size) {
         List<UserCheckin> checkins = checkinRepository.findByPlace(
                 placeId, boundedSize(size), boundedPage(page) * boundedSize(size));

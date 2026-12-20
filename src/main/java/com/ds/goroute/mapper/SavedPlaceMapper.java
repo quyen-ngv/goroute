@@ -83,6 +83,11 @@ public interface SavedPlaceMapper {
 
     void clearVisited(@Param("userId") UUID userId, @Param("placeId") String placeId);
 
+    /** Writes the user's note on a place; a null {@code note} takes it off. */
+    void setNote(@Param("userId") UUID userId,
+                 @Param("placeId") String placeId,
+                 @Param("note") String note);
+
     void markRemoved(@Param("userId") UUID userId,
                      @Param("placeIds") List<String> placeIds,
                      @Param("removedAt") LocalDateTime removedAt);

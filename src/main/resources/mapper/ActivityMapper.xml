@@ -46,6 +46,7 @@
         <result column="source_social_candidate_ref" property="sourceSocialCandidateRef" jdbcType="VARCHAR"/>
         <result column="mapbox_id" property="mapboxId" jdbcType="VARCHAR"/>
         <result column="local_event_id" property="localEventId" javaType="java.util.UUID" jdbcType="OTHER"/>
+        <result column="is_pinned" property="isPinned" jdbcType="BOOLEAN"/>
         <result column="created_at" property="createdAt" jdbcType="TIMESTAMP"/>
         <result column="updated_at" property="updatedAt" jdbcType="TIMESTAMP"/>
     </resultMap>
@@ -162,6 +163,7 @@
             <if test="status != null">status = #{status},</if>
             <if test="isAccommodation != null">is_accommodation = #{isAccommodation},</if>
             <if test="isStartingPoint != null">is_starting_point = #{isStartingPoint},</if>
+            <if test="isPinned != null">is_pinned = #{isPinned},</if>
             <if test="startingPointDate != null">starting_point_date = #{startingPointDate},</if>
             <if test="bookingId != null">booking_id = #{bookingId,javaType=java.util.UUID,jdbcType=OTHER},</if>
             <if test="bookingSource != null">booking_source = #{bookingSource},</if>
@@ -254,6 +256,20 @@
         SELECT COUNT(*)
         <include refid="unlinkedActivityFilter"/>
     </select>
+
+    <!--
+        Only what an unlinked activity lacks: a stop the user or the model already placed keeps
+        its own address and point. Both coordinates are set together or not at all.
+    -->
+    <update id="fillMissingLocation">
+        UPDATE activities
+        SET address = COALESCE(NULLIF(BTRIM(address), ''), #{address}),
+            lat = CASE WHEN lat IS NULL OR lng IS NULL THEN COALESCE(#{lat}, lat) ELSE lat END,
+            lng = CASE WHEN lat IS NULL OR lng IS NULL THEN COALESCE(#{lng}, lng) ELSE lng END,
+            updated_at = NOW()
+        WHERE id = #{id,javaType=java.util.UUID,jdbcType=OTHER}
+          AND place_ref_id IS NULL
+    </update>
 
     <!-- place_ref_id is overwritten too: readers prefer it over place_id, so a stale value would hide the new link. -->
     <update id="assignPlace">

@@ -39,7 +39,12 @@ public enum TripRealtimeEventType {
     COMMENT_DELETED("comment.deleted"),
     COMMENT_REACTED("comment.reacted"),
     /** A member's recorded route changed; entityId is that member, payload {@code dates}. */
-    TRACK_UPDATED("track.updated");
+    TRACK_UPDATED("track.updated"),
+    /**
+     * The trip's wish list or an activity's backup options changed; entityId is the item. Clients
+     * reload the list.
+     */
+    WISHLIST_UPDATED("wishlist.updated");
 
     private final String wireValue;
 

@@ -2,6 +2,7 @@ package com.ds.goroute.repository.impl;
 
 import com.ds.goroute.dto.response.PlaceDetailRefreshCandidateResponse;
 import com.ds.goroute.entity.Place;
+import com.ds.goroute.entity.PlacePromotionRow;
 import com.ds.goroute.entity.PlaceTrendingRow;
 import com.ds.goroute.mapper.PlaceMapper;
 import com.ds.goroute.repository.PlaceRepository;
@@ -137,8 +138,25 @@ public class PlaceRepositoryImpl implements PlaceRepository {
     @Override
     public List<PlaceTrendingRow> findTrendingUsage(BigDecimal latitude, BigDecimal longitude,
                                                     BigDecimal radiusMeters, List<String> placeGroups,
-                                                    int days, boolean excludeAiTrips, int limit) {
-        return placeMapper.findTrendingUsage(latitude, longitude, radiusMeters, placeGroups, days, excludeAiTrips, limit);
+                                                    int days, boolean excludeAiTrips, boolean includePromoted,
+                                                    int limit) {
+        return placeMapper.findTrendingUsage(latitude, longitude, radiusMeters, placeGroups, days, excludeAiTrips,
+                includePromoted, limit);
+    }
+
+    @Override
+    public boolean updatePromotion(UUID id, Integer days, int priority) {
+        return placeMapper.updatePromotion(id, days, priority) == 1;
+    }
+
+    @Override
+    public Optional<PlacePromotionRow> findPromotion(UUID id) {
+        return Optional.ofNullable(placeMapper.findPromotion(id));
+    }
+
+    @Override
+    public List<PlacePromotionRow> findActivePromotions(int limit) {
+        return placeMapper.findActivePromotions(limit);
     }
 
     @Override
@@ -293,6 +311,15 @@ public class PlaceRepositoryImpl implements PlaceRepository {
         BigDecimal areaRadius = area.getCoverageRadiusKm() == null ? BigDecimal.valueOf(30) : area.getCoverageRadiusKm();
         return placeMapper.findActiveForAiWithinRadius(latitude, longitude, radiusKm, area.getId(),
                 area.getLatitude(), area.getLongitude(), areaRadius, placeGroups, ids, limit);
+    }
+
+    @Override
+    public int countActiveForAiInArea(com.ds.goroute.entity.LocationImage area) {
+        if (area == null || area.getId() == null || area.getLatitude() == null || area.getLongitude() == null) {
+            return 0;
+        }
+        BigDecimal areaRadius = area.getCoverageRadiusKm() == null ? BigDecimal.valueOf(30) : area.getCoverageRadiusKm();
+        return placeMapper.countActiveForAiInArea(area.getId(), area.getLatitude(), area.getLongitude(), areaRadius);
     }
 
     @Override

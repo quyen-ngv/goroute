@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd" >
+<mapper namespace="com.ds.goroute.mapper.AdminDirectBroadcastMapper">
+
+    <!-- People the sender has never had a 1:1 thread with: real, active, not admin-managed,
+         and not blocked either way (the chat would refuse those). -->
+    <sql id="recipients">
+        FROM users u
+        WHERE u.deleted_at IS NULL
+          AND u.account_status = 'ACTIVE'
+          AND u.account_type = 'HUMAN'
+          AND COALESCE(u.managed_by_admin, false) = false
+          AND u.id &lt;&gt; #{senderId,javaType=java.util.UUID,jdbcType=OTHER}
+          AND NOT EXISTS (
+                SELECT 1
+                FROM marketplace_conversations c
+                JOIN marketplace_conversation_members a ON a.conversation_id = c.id
+                     AND a.user_id = #{senderId,javaType=java.util.UUID,jdbcType=OTHER}
+                JOIN marketplace_conversation_members b ON b.conversation_id = c.id AND b.user_id = u.id
+                WHERE c.conversation_type = 'DIRECT' AND c.organization_id IS NULL)
+          AND NOT EXISTS (
+                SELECT 1 FROM user_blocks ub
+                WHERE (ub.blocker_id = u.id AND ub.blocked_id = #{senderId,javaType=java.util.UUID,jdbcType=OTHER})
+                   OR (ub.blocker_id = #{senderId,javaType=java.util.UUID,jdbcType=OTHER} AND ub.blocked_id = u.id))
+    </sql>
+
+    <select id="countRecipients" resultType="int">
+        SELECT count(*)::int <include refid="recipients"/>
+    </select>
+
+    <select id="findRecipientIds" resultType="java.util.UUID">
+        SELECT u.id <include refid="recipients"/>
+        ORDER BY u.last_login_at DESC NULLS LAST, u.id
+    </select>
+</mapper>

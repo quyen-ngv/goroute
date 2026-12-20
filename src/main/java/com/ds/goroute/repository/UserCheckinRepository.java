@@ -53,6 +53,9 @@ public interface UserCheckinRepository {
 
     List<UserCheckin> findByUser(UUID userId, boolean includePrivate, int limit, int offset);
 
+    /** {@code byPosted}: newest posted first instead of newest visit first. */
+    List<UserCheckin> findByUser(UUID userId, boolean includePrivate, boolean byPosted, int limit, int offset);
+
     /** How many rows {@link #findByUser} pages through for the same arguments. */
     long countByUser(UUID userId, boolean includePrivate);
 

@@ -23,6 +23,8 @@ public class AiCreditWalletResponse {
     private BigDecimal purchasedBalance;
     /** Credits one trip creation costs (AI_CREDIT.TRIP_CREATION_COST). */
     private int tripCreationCost;
+    /** Credits one Pengoo trip optimisation card costs (AI_CREDIT.TRIP_OPTIMIZE_COST). */
+    private int tripOptimizeCost;
     private StarExchangeTerms starExchange;
     /** FREE or the subscription plan code the current period came from. */
     private String planCode;

@@ -6,6 +6,8 @@ public enum TransportMode {
     CAR("🚗"),
     TAXI("🚕"),
     BUS("🚌"),
+    /** MRT, metro, subway or tram (14/12/2026). */
+    METRO("🚇"),
     TRAIN("🚂"),
     FERRY("⛴️"),
     CANOE("🚤"),

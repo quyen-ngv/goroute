@@ -33,6 +33,9 @@ public interface LocationImageRepository {
     /** The COUNTRY row of an ISO alpha-2 code. */
     Optional<UUID> findCountryId(String countryCode);
 
+    /** The REGION rows whose parent is this country, highest priority first (at most 50). */
+    List<LocationImage> findRegionsOfCountry(UUID countryId);
+
     /** Every region name translation: area id, then locale code, then name. */
     java.util.Map<UUID, java.util.Map<String, String>> findAllNameTranslations();
 

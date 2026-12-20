@@ -71,6 +71,12 @@ public interface ActivityRepository {
     int assignPlace(UUID activityId, UUID placeId, BigDecimal lat, BigDecimal lng);
 
     /**
+     * Gives an activity with no catalogue place the address and the point it lacks; what it
+     * already has is kept. Returns the number of rows changed.
+     */
+    int fillMissingLocation(UUID activityId, String address, BigDecimal lat, BigDecimal lng);
+
+    /**
      * Unlinks the trip's activity from any catalogue place and puts it at a map place's point,
      * with that place's Mapbox id (null clears it). Returns the number of rows changed.
      */

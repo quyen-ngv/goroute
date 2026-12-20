@@ -249,6 +249,35 @@ public class FirebaseService {
     }
 
     /**
+     * Sets the app icon count on the person's iPhones to their unread count, showing nothing.
+     * A push sets the count when it arrives, so reading notifications left the old number on the
+     * icon until the next push. Android launchers count the tray, which the app clears itself.
+     */
+    public void syncBadge(UUID userId) {
+        Integer badge = unreadBadge(userId);
+        if (badge == null) return;
+        List<UserDevice> iphones = userDeviceMapper.findActiveByUserId(userId).stream()
+                .filter(device -> "ios".equalsIgnoreCase(device.getDeviceType()))
+                .filter(device -> device.getFcmToken() != null)
+                .toList();
+        if (iphones.isEmpty()) return;
+        MulticastMessage message = MulticastMessage.builder()
+                .addAllTokens(iphones.stream().map(UserDevice::getFcmToken).toList())
+                .setApnsConfig(ApnsConfig.builder()
+                        // A badge-only payload is an alert push with nothing to show.
+                        .putHeader("apns-push-type", "alert")
+                        .putHeader("apns-priority", "5")
+                        .setAps(Aps.builder().setBadge(badge).build())
+                        .build())
+                .build();
+        try {
+            FirebaseMessaging.getInstance().sendEachForMulticast(message);
+        } catch (Exception e) {
+            log.debug("Badge sync push failed for user {}: {}", userId, e.getMessage());
+        }
+    }
+
+    /**
      * One indexed count per push (not per device), read after the row it announces committed.
      * A failure only costs the badge, never the push.
      */

@@ -23,5 +23,9 @@ public class ScrapePlaceSearchResponse {
         private String cid;
         private BigDecimal latitude;
         private BigDecimal longitude;
+        private String address;
+        private String category;
+        /** Google's review count as text ("1234"), blank when unknown. */
+        private String reviewText;
     }
 }

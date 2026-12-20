@@ -82,6 +82,12 @@ public class AssistantProposalService {
     private final MarketplaceConversationAccessService conversationAccess;
     private final WebSocketService webSocketService;
     private final ObjectMapper objectMapper;
+    /** Absent in hand-built tests, where applied stops are then not looked up afterwards. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.ds.goroute.service.placelookup.ActivityPlaceLinker placeLinker;
+    /** Absent in hand-built tests, where an OPTIMIZE_PLAN draft is then dropped. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private AssistantTripOptimizations optimizations;
 
     /**
      * Stores the valid proposals of one answer and returns their ids in order. Invalid ones are
@@ -103,34 +109,69 @@ public class AssistantProposalService {
         Map<UUID, Integer> extendedTo = new HashMap<>();
         boolean reshaped = false;
         boolean plannedNewTrip = false;
+        boolean optimized = false;
         Set<UUID> plannedTrips = new HashSet<>();
         List<UUID> created = new ArrayList<>();
         for (AssistantReplyRequest.ProposalDraft draft : ordered) {
             AssistantProposalAction action = action(draft);
-            if (action == null) continue;
+            if (action == null) {
+                dropped(turn, draft, "unknown action");
+                continue;
+            }
             boolean byDayNumber = action == AssistantProposalAction.ADD || action == AssistantProposalAction.MOVE
                     || action == AssistantProposalAction.ADD_DAYS || action == AssistantProposalAction.NEW_ACTIVITY
-                    || action == AssistantProposalAction.PLAN_DAYS;
-            if (reshaped && (AssistantProposalAction.RESHAPES_DAYS.contains(action) || byDayNumber)) continue;
+                    || action == AssistantProposalAction.PLAN_DAYS || action == AssistantProposalAction.OPTIMIZE_PLAN;
+            if (reshaped && (AssistantProposalAction.RESHAPES_DAYS.contains(action) || byDayNumber)) {
+                dropped(turn, draft, "the answer already reshapes the trip's days");
+                continue;
+            }
             // One new trip per answer and one plan per trip: a second would be another version of the same plan.
-            if (action == AssistantProposalAction.NEW_TRIP && plannedNewTrip) continue;
+            if (action == AssistantProposalAction.NEW_TRIP && plannedNewTrip) {
+                dropped(turn, draft, "a second new trip in one answer");
+                continue;
+            }
+            if (action == AssistantProposalAction.OPTIMIZE_PLAN && optimized) {
+                dropped(turn, draft, "a second optimisation in one answer");
+                continue;
+            }
             try {
                 Optional<AssistantProposal> built = buildProposal(turn, conversationTripId, action, draft, extendedTo);
-                if (built.isEmpty()) continue;
+                if (built.isEmpty()) {
+                    dropped(turn, draft, "does not fit the trip (no trip the asker can edit, a place,"
+                            + " activity or day that is not there, or a change outside the allowed bounds)");
+                    continue;
+                }
                 AssistantProposal proposal = built.get();
-                if (action == AssistantProposalAction.PLAN_DAYS && !plannedTrips.add(proposal.getTripId())) continue;
+                if (action == AssistantProposalAction.PLAN_DAYS && !plannedTrips.add(proposal.getTripId())) {
+                    dropped(turn, draft, "a second plan for the same trip");
+                    continue;
+                }
                 repository.insertProposal(proposal);
                 created.add(proposal.getId());
+                if (action == AssistantProposalAction.OPTIMIZE_PLAN) {
+                    optimizations.charge(turn.getUserId(), proposal.getId());
+                    optimized = true;
+                }
                 plannedNewTrip |= action == AssistantProposalAction.NEW_TRIP;
                 if (action == AssistantProposalAction.ADD_DAYS) {
                     extendedTo.merge(proposal.getTripId(), integer(payload(proposal).get("toDayNumber")), Math::max);
                 }
                 reshaped |= AssistantProposalAction.RESHAPES_DAYS.contains(action);
             } catch (RuntimeException e) {
-                log.info("Assistant turn {}: proposal dropped ({})", turn.getId(), e.getMessage());
+                dropped(turn, draft, e.getMessage());
             }
         }
         return created;
+    }
+
+    /**
+     * A draft Pengoo sent that became no proposal: the reader gets no Apply button for it. Logged
+     * with its reason so "Pengoo said it prepared a change but there is nothing to apply" can be
+     * traced from the turn id.
+     */
+    private static void dropped(AssistantTurn turn, AssistantReplyRequest.ProposalDraft draft, String reason) {
+        log.warn("Assistant turn {}: proposal dropped, action={}, reason={}",
+                turn.getId(), draft.getAction(), reason);
     }
 
     /** Day reshapes first, then the extension the adds may need, then everything else as given. */
@@ -180,6 +221,16 @@ public class AssistantProposalService {
      */
     @Transactional
     public AssistantProposalResponse apply(UUID viewerId, UUID proposalId, LocalDate startDate) {
+        return apply(viewerId, proposalId, startDate, null);
+    }
+
+    /**
+     * @param acceptedChangeIds OPTIMIZE_PLAN only: the changes (activity ids) the applier kept ticked;
+     *                          null applies them all
+     */
+    @Transactional
+    public AssistantProposalResponse apply(UUID viewerId, UUID proposalId, LocalDate startDate,
+                                           List<UUID> acceptedChangeIds) {
         AssistantProposal proposal = repository.lockProposal(proposalId).orElseThrow(this::notFound);
         conversationAccess.requireAccess(proposal.getConversationId(), viewerId);
         if (!AssistantProposalStatus.PENDING.name().equals(proposal.getStatus())) {
@@ -191,6 +242,7 @@ public class AssistantProposalService {
         if (action == AssistantProposalAction.NEW_TRIP) {
             requireAsker(proposal, viewerId);
             UUID createdTripId = tripPlans.createTrip(payload, startDate, viewerId);
+            linkPlacesLater(createdTripId);
             return resolve(proposal, AssistantProposalStatus.APPLIED, viewerId, now, null, null, createdTripId);
         }
         tripAccessGuard.requireEditAccess(proposal.getTripId(), viewerId);
@@ -203,7 +255,11 @@ public class AssistantProposalService {
             String gone = tripEdits.staleExpense(tripId, payload, viewerId);
             if (gone != null) return resolve(proposal, AssistantProposalStatus.STALE, viewerId, now, null, gone);
         }
-        String staleReason = staleDays(action, payload, trips.findById(tripId).orElseThrow(this::notFound));
+        Trip trip = trips.findById(tripId).orElseThrow(this::notFound);
+        String staleReason = staleDays(action, payload, trip);
+        if (staleReason == null && action == AssistantProposalAction.OPTIMIZE_PLAN) {
+            staleReason = optimizations.stale(trip, payload);
+        }
         if (staleReason != null) {
             return resolve(proposal, AssistantProposalStatus.STALE, viewerId, now, null, staleReason);
         }
@@ -264,6 +320,10 @@ public class AssistantProposalService {
                 tripDays.moveDay(tripId, integer(payload.get("dayNumber")), integer(payload.get("toDayNumber")), viewerId);
                 yield null;
             }
+            case DUPLICATE_DAY -> {
+                tripDays.duplicateDay(tripId, integer(payload.get("dayNumber")), viewerId);
+                yield null;
+            }
             case NEW_ACTIVITY -> {
                 ensureDays(tripId, integer(payload.get("dayNumber")), viewerId);
                 yield tripEdits.apply(action, tripId, payload, viewerId);
@@ -274,9 +334,25 @@ public class AssistantProposalService {
                 tripPlans.planDays(tripId, payload, viewerId);
                 yield null;
             }
+            case OPTIMIZE_PLAN -> {
+                repository.updateProposalPayload(proposalId,
+                        json(optimizations.apply(trip, payload, acceptedChangeIds, viewerId)));
+                yield null;
+            }
             case NEW_TRIP -> throw new IllegalStateException("NEW_TRIP is applied above");
         };
+        if (ADDS_STOPS.contains(action)) linkPlacesLater(tripId);
         return resolve(proposal, AssistantProposalStatus.APPLIED, viewerId, now, resultActivityId, null);
+    }
+
+    /** Actions that can save a stop with no catalogue place (a map place, or a name only). */
+    private static final java.util.Set<AssistantProposalAction> ADDS_STOPS = java.util.EnumSet.of(
+            AssistantProposalAction.ADD, AssistantProposalAction.REPLACE, AssistantProposalAction.NEW_ACTIVITY,
+            AssistantProposalAction.EDIT_ACTIVITY, AssistantProposalAction.PLAN_DAYS);
+
+    /** After the commit, in the background: the trip's stops without a place are looked up on Google Maps. */
+    private void linkPlacesLater(UUID tripId) {
+        if (placeLinker != null) placeLinker.linkTripLater(tripId);
     }
 
     @Transactional
@@ -292,6 +368,27 @@ public class AssistantProposalService {
             tripAccessGuard.requireEditAccess(proposal.getTripId(), viewerId);
         }
         return resolve(proposal, AssistantProposalStatus.DISMISSED, viewerId, LocalDateTime.now(), null, null);
+    }
+
+    /**
+     * Puts an applied OPTIMIZE_PLAN back, as an owner or editor, within {@link
+     * AssistantTripOptimizations#UNDO_HOURS} and only while nobody changed the trip since.
+     * Idempotent: a proposal already undone is returned as it is.
+     */
+    @Transactional
+    public AssistantProposalResponse undo(UUID viewerId, UUID proposalId) {
+        AssistantProposal proposal = repository.lockProposal(proposalId).orElseThrow(this::notFound);
+        conversationAccess.requireAccess(proposal.getConversationId(), viewerId);
+        if (!AssistantProposalAction.OPTIMIZE_PLAN.name().equals(proposal.getAction())
+                || !AssistantProposalStatus.APPLIED.name().equals(proposal.getStatus())) {
+            return reload(proposalId);
+        }
+        Trip trip = tripAccessGuard.requireEditAccess(proposal.getTripId(), viewerId);
+        optimizations.undo(trip, payload(proposal), proposal.getResolvedAt(), viewerId);
+        repository.undoProposal(proposalId, viewerId, LocalDateTime.now());
+        AssistantProposalResponse response = reload(proposalId);
+        broadcastAfterCommit(proposal.getConversationId(), viewerId, response);
+        return response;
     }
 
     /** A planned new trip belongs to the person who asked for it. */
@@ -335,7 +432,7 @@ public class AssistantProposalService {
                     ? "Those days are no longer in the trip" : null;
             case SWAP_DAYS, MOVE_DAY -> from == null || to == null || from > days || to > days
                     ? "Those days are no longer in the trip" : null;
-            case INSERT_DAYS -> from == null || from > days ? "Those days are no longer in the trip" : null;
+            case INSERT_DAYS, DUPLICATE_DAY -> from == null || from > days ? "Those days are no longer in the trip" : null;
             default -> null;
         };
     }
@@ -560,6 +657,14 @@ public class AssistantProposalService {
                 payload.put("toDayNumber", to);
                 payload.put("activityCount", activitiesOn(tripId, from, from));
             }
+            case DUPLICATE_DAY -> {
+                if (!dated || !validDay(from, days) || days + 1 > AssistantActionService.MAX_TRIP_DAYS) {
+                    return Optional.empty();
+                }
+                payload.put("dayNumber", from);
+                payload.put("activityCount", activitiesOn(tripId, from, from));
+                putDates(payload, trip.getStartDate(), trip.getEndDate().plusDays(1));
+            }
             case SHIFT_DATES -> {
                 LocalDate start = date(draft.getStartDate());
                 if (!dated || start == null || start.equals(trip.getStartDate())
@@ -575,6 +680,15 @@ public class AssistantProposalService {
             }
             case PLAN_DAYS -> {
                 if (!tripPlans.buildPlanDays(trip, draft.getPlan(), payload)) return Optional.empty();
+            }
+            case OPTIMIZE_PLAN -> {
+                // The changes come from the optimiser, never from the draft: the draft only says what to
+                // keep and whether to fit the wish list in. The asker pays for the card.
+                if (optimizations == null || !optimizations.available(turn.getUserId())
+                        || !optimizations.canPay(turn.getUserId())
+                        || !optimizations.build(trip, from, AssistantTripOptimizations.options(draft.getChanges()), payload)) {
+                    return Optional.empty();
+                }
             }
             case NEW_TRIP -> {
                 return Optional.empty();
@@ -704,12 +818,27 @@ public class AssistantProposalService {
                 .expenseName(text(payload.get("expenseName")))
                 .lines(lines(payload.get("lines")))
                 .plan(isPlan(proposal) ? tripPlans.view(payload.get("plan")) : null)
+                .changes(isOptimization(proposal) ? AssistantTripOptimizations.view(payload) : null)
+                .kmBefore(isOptimization(proposal) ? number(payload.get("kmBefore")) : null)
+                .kmAfter(isOptimization(proposal) ? number(payload.get("kmAfter")) : null)
+                .undoAvailable(isOptimization(proposal)
+                        && AssistantProposalStatus.APPLIED.name().equals(proposal.getStatus())
+                        && AssistantTripOptimizations.undoWindowOpen(proposal.getResolvedAt()))
                 .resolvedByUserId(proposal.getResolvedBy())
                 .resolvedByName(proposal.getResolvedByName())
                 .resolvedAt(proposal.getResolvedAt())
                 .resultActivityId(proposal.getResultActivityId())
                 .failureReason(proposal.getFailureReason())
                 .build();
+    }
+
+    private static boolean isOptimization(AssistantProposal proposal) {
+        return AssistantProposalAction.OPTIMIZE_PLAN.name().equals(proposal.getAction());
+    }
+
+    private static Double number(Object value) {
+        if (value instanceof Number number) return number.doubleValue();
+        return null;
     }
 
     private static boolean isPlan(AssistantProposal proposal) {

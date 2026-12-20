@@ -31,4 +31,6 @@ public class RecentSavedPlaceResponse {
     private LocalDateTime savedAt;
     /** When the user marked the place as been there; null while not. */
     private LocalDateTime visitedAt;
+    /** The user's own note on the place; null while there is none. */
+    private String note;
 }

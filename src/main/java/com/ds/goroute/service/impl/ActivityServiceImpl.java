@@ -2,9 +2,12 @@ package com.ds.goroute.service.impl;
 
 import com.ds.goroute.config.filter.AcceptLanguageFilter;
 import com.ds.goroute.service.PlaceTranslationService;
+import com.ds.goroute.service.trip.DayOrderRetimer;
 import com.ds.goroute.service.TripAccessGuard;
 
 import com.ds.goroute.constant.ErrorConstant;
+import com.ds.goroute.dto.request.BulkActivityRequest;
+import com.ds.goroute.dto.response.BulkActivityResponse;
 import com.ds.goroute.dto.request.CreateActivityRequest;
 import com.ds.goroute.dto.request.ReorderActivitiesRequest;
 import com.ds.goroute.dto.request.UpdateActivityRequest;
@@ -49,6 +52,9 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.util.Set;
+import java.util.Objects;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -75,6 +81,9 @@ public class ActivityServiceImpl implements ActivityService {
     private final TripRealtimePublisher tripRealtimePublisher;
     private final com.ds.goroute.localevent.persistence.LocalEventRepository localEventRepository;
     private final com.ds.goroute.localevent.service.LocalEventResponses localEventResponses;
+    /** Field-injected and optional so the hand-built service in unit tests keeps its constructor. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.ds.goroute.repository.TripWishlistRepository tripWishlistRepository;
 
     @Override
     @Transactional
@@ -131,6 +140,12 @@ public class ActivityServiceImpl implements ActivityService {
         notificationHelper.emitActivityCreated(activity, userId);
         tripRealtimePublisher.publishAfterCommit(
                 TripRealtimeEventType.ACTIVITY_CREATED, tripId, activity.getId(), userId);
+        // A wish put on a day leaves the wish list in the same transaction.
+        if (request.getWishlistItemId() != null && tripWishlistRepository != null
+                && tripWishlistRepository.softDelete(tripId, request.getWishlistItemId()) > 0) {
+            tripRealtimePublisher.publishAfterCommit(
+                    TripRealtimeEventType.WISHLIST_UPDATED, tripId, request.getWishlistItemId(), userId);
+        }
 
         return mapToActivityResponse(activity, findLinkedPlace(activity));
     }
@@ -235,6 +250,7 @@ public class ActivityServiceImpl implements ActivityService {
         if (request.getDescription() != null) activity.setDescription(request.getDescription());
         if (request.getIsAccommodation() != null) activity.setIsAccommodation(request.getIsAccommodation());
         if (request.getIsStartingPoint() != null) activity.setIsStartingPoint(request.getIsStartingPoint());
+        if (request.getIsPinned() != null) activity.setIsPinned(request.getIsPinned());
         if (request.getStartingPointDate() != null) activity.setStartingPointDate(request.getStartingPointDate());
 
         activityRepository.updateById(activity);
@@ -276,6 +292,95 @@ public class ActivityServiceImpl implements ActivityService {
         notificationHelper.emitActivityDeleted(activity, userId);
         tripRealtimePublisher.publishAfterCommit(
                 TripRealtimeEventType.ACTIVITY_DELETED, tripId, activityId, userId);
+    }
+
+    @Override
+    @Transactional
+    public BulkActivityResponse bulkUpdate(UUID tripId, BulkActivityRequest request, UUID userId) {
+        Trip trip = tripAccessGuard.requireEditAccess(tripId, userId);
+        Set<UUID> ids = new LinkedHashSet<>(request.getActivityIds());
+        List<Activity> targets = activityRepository.findByTripId(tripId).stream()
+                .filter(activity -> ids.contains(activity.getId()))
+                .toList();
+        // An id of another trip, or one already gone, refuses the whole batch.
+        if (targets.size() != ids.size()) {
+            throw new BusinessException(ErrorConstant.NOT_FOUND, "Activity not found");
+        }
+        if (request.getAction() == BulkActivityRequest.Action.REORDER) {
+            reorderDay(trip, request.getToDayNumber(), request.getActivityIds(), targets);
+        } else if (request.getAction() == BulkActivityRequest.Action.MOVE) {
+            Integer toDay = request.getToDayNumber();
+            if (toDay == null || toDay > tripDayCount(trip)) {
+                throw new BusinessException(ErrorConstant.INVALID_PARAMETERS, "toDayNumber is not a day of the trip");
+            }
+            for (Activity activity : targets) {
+                if (Objects.equals(activity.getDayNumber(), toDay)) continue;
+                // A stop over several days keeps its length.
+                if (activity.getEndDayNumber() != null && activity.getDayNumber() != null) {
+                    activity.setEndDayNumber(activity.getEndDayNumber() + toDay - activity.getDayNumber());
+                }
+                activity.setDayNumber(toDay);
+                activityRepository.updateById(activity);
+            }
+        } else {
+            for (Activity activity : targets) {
+                imageStorageCleanupService.deleteImagesForEntityRecord("ACTIVITY", activity.getId());
+                activityRepository.deleteById(activity.getId());
+            }
+        }
+        redisService.delete("activities:" + tripId);
+        log.info("Activities {} in bulk: {} in trip: {}", request.getAction(), targets.size(), tripId);
+        // One list-wide event: every member refetches the itinerary once.
+        tripRealtimePublisher.publishAfterCommit(TripRealtimeEventType.ACTIVITY_REORDERED, tripId, null, userId);
+        // One "trip updated" for the batch: a push per stop would bury the other members.
+        if (!targets.isEmpty()) notificationHelper.emitTripUpdated(trip, userId);
+        return BulkActivityResponse.builder().changed(targets.size()).build();
+    }
+
+    /**
+     * Gives the day's activities the times their new order means ({@link DayOrderRetimer}). The
+     * list must hold every activity that starts and ends on the day, except the starting point,
+     * so an order made on a stale copy of the day is refused rather than half applied.
+     */
+    private void reorderDay(Trip trip, Integer day, List<UUID> orderedIds, List<Activity> targets) {
+        if (day == null || day > tripDayCount(trip)) {
+            throw new BusinessException(ErrorConstant.INVALID_PARAMETERS, "toDayNumber is not a day of the trip");
+        }
+        Set<UUID> dayIds = activityRepository.findByTripId(trip.getId()).stream()
+                .filter(activity -> isReorderable(activity, day))
+                .map(Activity::getId)
+                .collect(Collectors.toSet());
+        if (!dayIds.equals(new java.util.HashSet<>(orderedIds)) || orderedIds.size() != dayIds.size()) {
+            throw new BusinessException(ErrorConstant.INVALID_PARAMETERS,
+                    "activityIds must list every activity of the day once");
+        }
+        Map<UUID, Activity> byId = targets.stream().collect(Collectors.toMap(Activity::getId, activity -> activity));
+        List<Activity> ordered = orderedIds.stream().map(byId::get).toList();
+        List<DayOrderRetimer.Slot> slots = DayOrderRetimer.retime(ordered).orElseThrow(() -> new BusinessException(
+                ErrorConstant.INVALID_PARAMETERS, "An activity of the day ends after midnight"));
+        for (DayOrderRetimer.Slot slot : slots) {
+            Activity activity = byId.get(slot.activityId());
+            if (Objects.equals(activity.getStartTime(), slot.startTime())
+                    && Objects.equals(activity.getEndTime(), slot.endTime())
+                    && Objects.equals(activity.getSortOrder(), slot.sortOrder())) {
+                continue;
+            }
+            activity.setStartTime(slot.startTime());
+            activity.setEndTime(slot.endTime());
+            activity.setSortOrder(slot.sortOrder());
+            activityRepository.updateById(activity);
+        }
+    }
+
+    private static boolean isReorderable(Activity activity, int day) {
+        return Objects.equals(activity.getDayNumber(), day)
+                && (activity.getEndDayNumber() == null || activity.getEndDayNumber().equals(day))
+                && !Boolean.TRUE.equals(activity.getIsStartingPoint());
+    }
+
+    private static int tripDayCount(Trip trip) {
+        if (trip.getStartDate() == null || trip.getEndDate() == null) return 1;
+        return (int) Math.max(1, java.time.temporal.ChronoUnit.DAYS.between(trip.getStartDate(), trip.getEndDate()) + 1);
     }
 
     @Override
@@ -377,6 +482,7 @@ public class ActivityServiceImpl implements ActivityService {
                 .isAccommodation(activity.getIsAccommodation())
                 .isStartingPoint(activity.getIsStartingPoint())
                 .startingPointDate(activity.getStartingPointDate())
+                .isPinned(Boolean.TRUE.equals(activity.getIsPinned()))
                 .actualSpent(actualSpent)
                 .expenseCount(expenses.size())
                 .expenses(expenseResponses)

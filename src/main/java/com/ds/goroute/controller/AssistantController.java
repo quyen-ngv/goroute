@@ -132,8 +132,19 @@ public class AssistantController {
     public ResponseEntity<BaseResponse<AssistantProposalResponse>> apply(
             @CurrentUser UUID userId, @PathVariable UUID proposalId,
             @Valid @RequestBody(required = false) AssistantProposalApplyRequest request) {
-        return ResponseEntity.ok(BaseResponse.ofSucceeded(
-                proposalService.apply(userId, proposalId, request == null ? null : request.getStartDate())));
+        return ResponseEntity.ok(BaseResponse.ofSucceeded(proposalService.apply(userId, proposalId,
+                request == null ? null : request.getStartDate(),
+                request == null ? null : request.getAcceptedChangeIds())));
+    }
+
+    /**
+     * Puts an applied trip optimisation back (owner or editor). 409 after 24 h or when the trip
+     * changed since it was applied. Idempotent.
+     */
+    @PostMapping("/proposals/{proposalId}/undo")
+    public ResponseEntity<BaseResponse<AssistantProposalResponse>> undo(
+            @CurrentUser UUID userId, @PathVariable UUID proposalId) {
+        return ResponseEntity.ok(BaseResponse.ofSucceeded(proposalService.undo(userId, proposalId)));
     }
 
     @PostMapping("/proposals/{proposalId}/dismiss")

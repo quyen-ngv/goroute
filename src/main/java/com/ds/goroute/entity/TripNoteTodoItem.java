@@ -22,6 +22,8 @@ public class TripNoteTodoItem {
     private Boolean isDone;
     private UUID doneBy;
     private LocalDateTime doneAt;
+    /** When to push a reminder (V310); null for none. */
+    private java.time.OffsetDateTime remindAt;
     private UUID createdBy;
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;

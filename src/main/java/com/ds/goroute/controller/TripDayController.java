@@ -2,6 +2,7 @@ package com.ds.goroute.controller;
 
 import com.ds.goroute.annotations.CurrentUser;
 import com.ds.goroute.dto.BaseResponse;
+import com.ds.goroute.dto.request.CopyActivityRequest;
 import com.ds.goroute.dto.request.InsertTripDaysRequest;
 import com.ds.goroute.dto.request.MoveTripDayRequest;
 import com.ds.goroute.dto.request.RescheduleTripRequest;
@@ -64,6 +65,27 @@ public class TripDayController extends BaseController {
             @CurrentUser UUID userId) {
         tripDayService.moveDay(tripId, dayNumber, request.getToDay(), userId);
         return ResponseEntity.ok(ofSucceeded(null));
+    }
+
+    /** Copies day {@code dayNumber} into a new day right after it; the later days move one later. */
+    @PostMapping("/days/{dayNumber}/duplicate")
+    public ResponseEntity<BaseResponse<Void>> duplicateDay(
+            @PathVariable UUID tripId,
+            @PathVariable @Min(1) @Max(400) int dayNumber,
+            @CurrentUser UUID userId) {
+        tripDayService.duplicateDay(tripId, dayNumber, userId);
+        return ResponseEntity.ok(ofSucceeded(null));
+    }
+
+    /** Copies an activity onto a day of the trip; returns the copy's id. */
+    @PostMapping("/activities/{activityId}/copy")
+    public ResponseEntity<BaseResponse<UUID>> copyActivity(
+            @PathVariable UUID tripId,
+            @PathVariable UUID activityId,
+            @Valid @RequestBody CopyActivityRequest request,
+            @CurrentUser UUID userId) {
+        return ResponseEntity.status(org.springframework.http.HttpStatus.CREATED)
+                .body(ofSucceeded(tripDayService.copyActivity(tripId, activityId, request.getToDayNumber(), userId)));
     }
 
     @PutMapping("/schedule")

@@ -87,6 +87,12 @@ public class SavedPlaceServiceImpl implements SavedPlaceService {
                 request.getPlaceId(),
                 itemType,
                 category);
+        // The note is the user's and the place's, not the row's: saving the place again, or
+        // into another category, with a note replaces it.
+        String note = normalizeText(request.getNote());
+        if (note != null) {
+            savedPlaceMapper.setNote(userId, request.getPlaceId(), note);
+        }
         if (existing != null) {
             return toResponse(existing);
         }
@@ -233,6 +239,16 @@ public class SavedPlaceServiceImpl implements SavedPlaceService {
         } else {
             savedPlaceMapper.clearVisited(userId, id);
         }
+    }
+
+    @Override
+    @Transactional
+    public void setNote(UUID userId, String placeId, String note) {
+        String id = normalizeText(placeId);
+        if (id == null) {
+            throw new BusinessException(ErrorConstant.INVALID_PARAMETERS, HttpStatus.BAD_REQUEST);
+        }
+        savedPlaceMapper.setNote(userId, id, normalizeText(note));
     }
 
     /** A video's place stays off the list when the user removed it after the video was read. */
@@ -563,6 +579,7 @@ public class SavedPlaceServiceImpl implements SavedPlaceService {
                     .categories(List.copyOf(categories.values()))
                     .savedAt(savedAt)
                     .visitedAt(mark == null ? null : mark.getVisitedAt())
+                    .note(mark == null ? null : mark.getNote())
                     .build();
         }
     }

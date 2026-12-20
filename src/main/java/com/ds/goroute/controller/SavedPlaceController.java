@@ -3,6 +3,7 @@ package com.ds.goroute.controller;
 import com.ds.goroute.dto.BaseResponse;
 import com.ds.goroute.dto.request.RemoveSavedPlacesRequest;
 import com.ds.goroute.dto.request.SavePlaceRequest;
+import com.ds.goroute.dto.request.SavedPlaceNoteRequest;
 import com.ds.goroute.dto.response.RecentSavedPlaceResponse;
 import com.ds.goroute.dto.response.SavedPlaceResponse;
 import com.ds.goroute.dto.response.SavedItemsOverviewResponse;
@@ -125,6 +126,16 @@ public class SavedPlaceController {
             Authentication authentication,
             @PathVariable @Size(max = 255) String placeId) {
         savedPlaceService.setVisited(currentUserId(authentication), placeId, false);
+        return ResponseEntity.ok(BaseResponse.ofSucceeded());
+    }
+
+    /** The user's own note on a saved place; an empty note takes it off. */
+    @PutMapping("/places/{placeId}/note")
+    public ResponseEntity<BaseResponse<Void>> setNote(
+            Authentication authentication,
+            @PathVariable @Size(max = 255) String placeId,
+            @Valid @RequestBody SavedPlaceNoteRequest request) {
+        savedPlaceService.setNote(currentUserId(authentication), placeId, request.getNote());
         return ResponseEntity.ok(BaseResponse.ofSucceeded());
     }
 

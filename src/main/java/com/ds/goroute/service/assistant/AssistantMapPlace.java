@@ -11,15 +11,17 @@ import java.util.Set;
 import java.util.function.UnaryOperator;
 
 /**
- * A place search_places found on the map (Goong or Mapbox) and not in the catalogue. It is never
- * written to {@code places}: a card shows it, and adding it to a trip makes a plain activity with
- * its name, address and coordinates ({@code activities.mapbox_id} too when Mapbox found it; nothing
- * reads a Goong id, so none is kept).
+ * A place search_places found on the map (Google Maps, Goong or Mapbox) and not in the catalogue.
+ * The assistant never writes it to {@code places}: a card shows it, and adding it to a trip makes a
+ * plain activity with its name, address and coordinates ({@code activities.mapbox_id} too when
+ * Mapbox found it; nothing reads a Goong id, so none is kept). {@code ActivityPlaceLinker} then
+ * looks the saved stop up on Google Maps in the background and links or imports its place.
  */
 record AssistantMapPlace(String provider, String providerPlaceId, String name, String address,
                          BigDecimal lat, BigDecimal lng) {
 
-    static final Set<String> PROVIDERS = Set.of("GOONG", "MAPBOX");
+    static final Set<String> PROVIDERS = Set.of("GOOGLE", "GOONG", "MAPBOX");
+    static final String GOOGLE = "GOOGLE";
     static final String MAPBOX = "MAPBOX";
     static final int MAX_ID = 255;
     static final int MAX_NAME = 200;
@@ -56,7 +58,7 @@ record AssistantMapPlace(String provider, String providerPlaceId, String name, S
                 && lat.abs().compareTo(LAT_LIMIT) <= 0 && lng.abs().compareTo(LNG_LIMIT) <= 0;
     }
 
-    /** GOONG or MAPBOX in upper case, or null. */
+    /** The provider name in upper case, or null. */
     static String provider(String raw) {
         String value = trimmed(raw);
         return value == null ? null : value.toUpperCase(Locale.ROOT);

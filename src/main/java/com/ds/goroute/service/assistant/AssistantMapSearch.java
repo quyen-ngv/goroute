@@ -3,7 +3,10 @@ package com.ds.goroute.service.assistant;
 import com.ds.goroute.entity.Place;
 import com.ds.goroute.repository.MapResponseCacheRepository;
 import com.ds.goroute.service.BusinessConfigService;
+import com.ds.goroute.repository.PlaceRepository;
 import com.ds.goroute.service.mapsearch.MapText;
+import com.ds.goroute.service.placelookup.GoogleMapsPlace;
+import com.ds.goroute.service.placelookup.GoogleMapsPlaceSearch;
 import com.ds.goroute.service.placelookup.PlaceHit;
 import com.ds.goroute.service.placelookup.PlaceLookupException;
 import com.ds.goroute.service.placelookup.PlaceLookupProvider;
@@ -34,8 +37,9 @@ import java.util.Set;
 import java.util.UUID;
 
 /**
- * search_places' second source: the map provider the AI trip planner uses ({@link PlaceLookupRouter}),
- * asked when the catalogue has fewer than {@link #CATALOGUE_ENOUGH} places by the asked name. A
+ * search_places' second source, asked when the catalogue has fewer than {@link #CATALOGUE_ENOUGH}
+ * places by the asked name: Google Maps first ({@link GoogleMapsPlaceSearch}), then the map
+ * provider the AI trip planner uses ({@link PlaceLookupRouter}) when Google found nothing. A
  * venue the user names ("lẩu bò Ban Công") usually exists even when the catalogue lacks it.
  *
  * <p>Asked with the model's own words (not the reduced name words: the street helps the map), at
@@ -71,8 +75,26 @@ class AssistantMapSearch {
     private final MapResponseCacheRepository cache;
     private final ObjectMapper objectMapper;
 
-    /** One lookup: the provider asked and the places kept, in the provider's order. */
-    record Result(PlaceLookupProviderType provider, List<AssistantMapPlace> places) {
+    /** Absent in hand-built tests, which then ask Goong or Mapbox only. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private GoogleMapsPlaceSearch googleMaps;
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private PlaceRepository placeRepository;
+
+    /**
+     * One lookup: the provider asked and the places kept, in the provider's order.
+     *
+     * @param catalogue Google Maps hits that are catalogue places (the same Google place id) and
+     *                  were not among the rows of the answer: shown as catalogue rows, not map rows
+     */
+    record Result(PlaceLookupProviderType provider, List<AssistantMapPlace> places, List<Place> catalogue) {
+        Result(PlaceLookupProviderType provider, List<AssistantMapPlace> places) {
+            this(provider, places, List.of());
+        }
+
+        boolean found() {
+            return !places.isEmpty() || !catalogue.isEmpty();
+        }
     }
 
     /**
@@ -85,6 +107,8 @@ class AssistantMapSearch {
         if (!config.getBoolean(BusinessConfigKey.ASSISTANT_MAP_SEARCH_ENABLED)) return null;
         String query = query(rawQuery);
         if (query == null || lat == null || lng == null) return null;
+        Result google = googleMaps(query, lat, lng, (int) Math.round(radiusKm * 1000), maxKm, catalogue);
+        if (google != null && google.found()) return google;
         PlaceLookupProviderType type = router.providerFor(userId, lat, lng);
         if (!providers.isAvailable(type)) return null;
         int radiusMetres = (int) Math.round(radiusKm * 1000);
@@ -101,6 +125,45 @@ class AssistantMapSearch {
             store(key, type, hits);
         }
         return new Result(type, withoutCatalogueTwins(hits, lat, lng, maxKm, catalogue));
+    }
+
+    /**
+     * Google Maps first (the scraper's HTTP search): it knows far more venues than Goong or Mapbox
+     * and names each with the Google place id the catalogue stores. A hit that is an active
+     * catalogue place is returned as that place; a hit of a hidden one is dropped; the rest are
+     * map places. Null when Google Maps is not wired; an empty result when it found nothing or
+     * gave no answer, and the caller then asks the user's own map provider.
+     */
+    private Result googleMaps(String query, BigDecimal lat, BigDecimal lng, int radiusMetres, double maxKm,
+                              Collection<Place> catalogue) {
+        if (googleMaps == null || placeRepository == null) return null;
+        List<AssistantMapPlace> mapPlaces = new ArrayList<>();
+        List<Place> known = new ArrayList<>();
+        try {
+            Set<java.util.UUID> shown = new HashSet<>();
+            for (Place place : catalogue) shown.add(place.getId());
+            for (GoogleMapsPlace hit : googleMaps.search(query, lat, lng, radiusMetres, MAX_HITS)) {
+                if (distanceKm(lat, lng, hit.latitude(), hit.longitude()) > maxKm) continue;
+                Place place = placeRepository.findByPlaceId(hit.placeId());
+                if (place != null) {
+                    boolean visible = place.getVisibilityStatus() == null
+                            || place.getVisibilityStatus() == com.ds.goroute.type.PlaceVisibilityStatus.ACTIVE;
+                    if (visible && shown.add(place.getId())) known.add(place);
+                    continue;
+                }
+                String id = AssistantMapPlace.trimmed(hit.placeId());
+                if (id == null || id.length() > AssistantMapPlace.MAX_ID) continue;
+                AssistantMapPlace mapPlace = new AssistantMapPlace(AssistantMapPlace.GOOGLE, id,
+                        cut(hit.name(), AssistantMapPlace.MAX_NAME),
+                        hit.address() == null ? null : cut(hit.address(), AssistantMapPlace.MAX_ADDRESS),
+                        hit.latitude().setScale(COORDINATE_SCALE, RoundingMode.HALF_UP),
+                        hit.longitude().setScale(COORDINATE_SCALE, RoundingMode.HALF_UP));
+                if (!isCatalogueTwin(mapPlace, catalogue)) mapPlaces.add(mapPlace);
+            }
+        } catch (RuntimeException e) {
+            log.warn("Assistant map search via Google Maps gave no answer: {}", e.getClass().getSimpleName());
+        }
+        return new Result(PlaceLookupProviderType.GOOGLE, mapPlaces, known);
     }
 
     private List<AssistantMapPlace> lookup(PlaceLookupProvider provider, String query, BigDecimal lat, BigDecimal lng,

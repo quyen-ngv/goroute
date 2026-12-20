@@ -38,6 +38,13 @@ public class UpdatePostRequest {
     /** One of this post's live media, or null for no cover. */
     private UUID coverMediaId;
 
+    /**
+     * Up to three of this post's live photos the Feed card shows instead of the cover, in order.
+     * Null keeps the current choice (older apps never send it); an empty list goes back to the cover.
+     */
+    @Size(max = 3)
+    private List<UUID> featuredMediaIds;
+
     @Size(max = 100)
     private List<UUID> placeIds;
 

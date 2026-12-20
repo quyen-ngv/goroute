@@ -129,6 +129,16 @@ public class AssistantRepositoryImpl implements AssistantRepository {
     }
 
     @Override
+    public void updateProposalPayload(UUID proposalId, String payload) {
+        mapper.updateProposalPayload(proposalId, payload);
+    }
+
+    @Override
+    public boolean undoProposal(UUID proposalId, UUID undoneBy, LocalDateTime undoneAt) {
+        return mapper.undoProposal(proposalId, undoneBy, undoneAt) == 1;
+    }
+
+    @Override
     public List<AssistantProposal> findPlanProposalsOfMessages(List<UUID> messageIds) {
         return messageIds == null || messageIds.isEmpty() ? List.of() : mapper.findPlanProposalsOfMessages(messageIds);
     }

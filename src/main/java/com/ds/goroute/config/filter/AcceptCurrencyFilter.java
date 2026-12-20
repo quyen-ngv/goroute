@@ -22,7 +22,8 @@ public class AcceptCurrencyFilter implements Filter {
 
     private static final Set<String> ALLOWED = Set.of(
         "USD", "VND", "EUR", "GBP", "JPY", "KRW", "SGD", "THB",
-        "AUD", "CAD", "CHF", "HKD", "TWD", "MYR", "IDR", "PHP"
+        "AUD", "CAD", "CHF", "HKD", "TWD", "MYR", "IDR", "PHP",
+        "CNY", "RUB", "INR"
     );
 
     private static final ThreadLocal<String> CURRENCY_HOLDER = new ThreadLocal<>();

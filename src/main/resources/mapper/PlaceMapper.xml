@@ -129,6 +129,34 @@
         WHERE id = #{id}
     </update>
 
+    <!-- Promotion (V302): days = null ends it now. Only the console calls this. -->
+    <update id="updatePromotion">
+        UPDATE places
+        SET promoted_until = <choose>
+                <when test="days != null">NOW() + make_interval(days => #{days})</when>
+                <otherwise>NULL</otherwise>
+            </choose>,
+            promotion_priority = #{priority},
+            updated_at = NOW()
+        WHERE id = #{id}
+    </update>
+
+    <select id="findPromotion" resultType="com.ds.goroute.entity.PlacePromotionRow">
+        SELECT id AS "placeId", name, address,
+               CASE WHEN promoted_until &gt; NOW() THEN promoted_until END AS "promotedUntil",
+               CASE WHEN promoted_until &gt; NOW() THEN promotion_priority ELSE 0 END AS "priority"
+        FROM places
+        WHERE id = #{id}
+    </select>
+
+    <select id="findActivePromotions" resultType="com.ds.goroute.entity.PlacePromotionRow">
+        SELECT id AS "placeId", name, address, promoted_until AS "promotedUntil", promotion_priority AS "priority"
+        FROM places
+        WHERE promoted_until &gt; NOW()
+        ORDER BY promotion_priority DESC, promoted_until, id
+        LIMIT #{limit}
+    </select>
+
     <!-- Search aliases too: only the place editor sets them, never an import or a job. -->
     <update id="updateSearchAliases">
         UPDATE places
@@ -432,7 +460,8 @@
       activities not at all, removed check-ins not at all), but only rows created inside the
       window, and only for the public places of the area. Ranked by the PlaceProminence score
       over the window (a check-in weighs PlaceProminence.CHECKIN_WEIGHT = 2 trips), then by
-      all-time use.
+      all-time use. With includePromoted, the area's places promoted right now (V302) come first,
+      highest promotion_priority first, whether or not anything used them in the window.
     -->
     <!-- For the AI trip planner (excludeAiTrips): a trip an AI job created is left out, or the
          planner would read its own earlier picks back as what travellers like. -->
@@ -450,7 +479,8 @@
 
     <select id="findTrendingUsage" resultType="com.ds.goroute.entity.PlaceTrendingRow">
         WITH area AS (
-            SELECT id, place_id, trip_use_count, checkin_count
+            SELECT id, place_id, trip_use_count, checkin_count,
+                   COALESCE(promoted_until &gt; NOW(), FALSE) AS promoted, promotion_priority
             FROM places
             WHERE ST_DWithin(goroute_point(latitude, longitude),
                              goroute_point(#{latitude}::float8, #{longitude}::float8),
@@ -506,12 +536,16 @@
         )
         SELECT ar.id AS "placeId",
                COALESCE(tu.trips, 0)::int AS "tripCount",
-               COALESCE(rc.checkins, 0)::int AS "checkinCount"
+               COALESCE(rc.checkins, 0)::int AS "checkinCount",
+               (#{includePromoted} AND ar.promoted) AS "promoted"
         FROM area ar
         LEFT JOIN trip_uses tu ON tu.place_uuid = ar.id
         LEFT JOIN recent_checkins rc ON rc.place_uuid = ar.id
         WHERE tu.trips IS NOT NULL OR rc.checkins IS NOT NULL
-        ORDER BY LN(1 + COALESCE(tu.trips, 0)) + 2 * LN(1 + COALESCE(rc.checkins, 0)) DESC,
+              <if test="includePromoted">OR ar.promoted</if>
+        ORDER BY <if test="includePromoted">ar.promoted DESC,
+                 CASE WHEN ar.promoted THEN ar.promotion_priority END DESC NULLS LAST,</if>
+                 LN(1 + COALESCE(tu.trips, 0)) + 2 * LN(1 + COALESCE(rc.checkins, 0)) DESC,
                  LN(1 + ar.trip_use_count) + 2 * LN(1 + ar.checkin_count) DESC,
                  ar.id
         LIMIT #{limit}
@@ -573,7 +607,9 @@
                    COALESCE(p.address, ''), COALESCE(p.ward_code, ''), COALESCE(p.province_code, ''),
                    COALESCE(p.category, ''), COALESCE(array_to_string(p.sub_types, ','), ''),
                    COALESCE(p.latitude::text, ''), COALESCE(p.longitude::text, ''), COALESCE(p.place_group, ''),
-                   COALESCE(p.destinations::text, ''), COALESCE(p.status, ''))) AS nameHash
+                   COALESCE(p.destinations::text, ''), COALESCE(p.status, ''),
+                   COALESCE((SELECT string_agg(pf.food_id::text, ',' ORDER BY pf.food_id)
+                             FROM place_foods pf WHERE pf.place_id = p.id), ''))) AS nameHash
         FROM places p
     </select>
 
@@ -916,6 +952,19 @@
                  distance ASC,
                  p.id
         LIMIT #{limit}
+    </select>
+
+    <!-- Same eligibility as findActiveForAiWithinRadius, for one area: its own places plus
+         unassigned places inside its radius. Lets the planner skip regions with no catalogue. -->
+    <select id="countActiveForAiInArea" resultType="int">
+        SELECT COUNT(*)
+        FROM places p
+        WHERE p.visibility_status = 'ACTIVE'
+          AND COALESCE(p.status, '') NOT ILIKE '%permanently closed%'
+          AND ST_DWithin(goroute_point(p.latitude, p.longitude),
+                         goroute_point(#{areaLatitude}::float8, #{areaLongitude}::float8),
+                         #{areaRadiusKm}::float8 * 1000.0)
+          AND (p.location_image_id = #{areaId} OR p.location_image_id IS NULL)
     </select>
 
     <!-- Place image compression (epic 06 §2.13). Files are overwritten under their own keys,

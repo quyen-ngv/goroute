@@ -320,7 +320,11 @@
                 WHERE u.deleted_at IS NULL AND u.created_at::date = days.day) AS users,
                (SELECT count(*) FROM trips t
                 WHERE COALESCE(t.is_deleted, false) = false AND t.created_at::date = days.day) AS plans,
-               (SELECT count(*) FROM activities a WHERE a.created_at::date = days.day) AS activities
+               (SELECT count(*) FROM activities a WHERE a.created_at::date = days.day) AS activities,
+               COALESCE((SELECT d.user_count FROM daily_active_users d WHERE d.stat_date = days.day),
+                        CASE WHEN days.day = (NOW() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date
+                             THEN (<include refid="com.ds.goroute.mapper.DailyActiveUserMapper.activeToday"/>) END,
+                        0) AS active_users
         FROM days
         ORDER BY days.day
     </select>

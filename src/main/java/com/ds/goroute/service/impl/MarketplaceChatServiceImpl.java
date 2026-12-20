@@ -568,7 +568,18 @@ public class MarketplaceChatServiceImpl implements MarketplaceChatService {
                 ? null
                 : (request.getMutedUntil() == null ? LocalDateTime.now().plusYears(100) : request.getMutedUntil());
         repo.updateMuted(conversationId, actor, until);
-        return response(conversation(conversationId, actor));
+        return withAssistant(actor, conversation(conversationId, actor));
+    }
+
+    /**
+     * The conversation as its own read returns it, Pengoo's block included. The app replaces the
+     * thread's conversation with what mute and pin answer; without the block it took Pengoo for
+     * absent and hid the suggestion chips, the tap-to-answer questions and "add to trip".
+     */
+    private MarketplaceConversationResponse withAssistant(UUID viewer, MarketplaceConversation conversation) {
+        MarketplaceConversationResponse out = response(conversation);
+        out.setAssistant(assistantHooks.info(viewer, conversation));
+        return out;
     }
 
     /**
@@ -586,7 +597,7 @@ public class MarketplaceChatServiceImpl implements MarketplaceChatService {
             if (message.getDeletedAt() != null) throw bad("This message was deleted");
         }
         repo.updatePinnedMessage(conversationId, messageId, LocalDateTime.now());
-        MarketplaceConversationResponse saved = response(conversation(conversationId, actor));
+        MarketplaceConversationResponse saved = withAssistant(actor, conversation(conversationId, actor));
         broadcastAfterCommit(conversationId, actor, "CONVERSATION_PINNED",
                 Map.of("conversationId", conversationId.toString(),
                         "pinnedMessageId", messageId == null ? "" : messageId.toString()));

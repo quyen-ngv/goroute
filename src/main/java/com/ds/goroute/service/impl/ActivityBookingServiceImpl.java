@@ -25,11 +25,11 @@ import com.ds.goroute.service.ImageStorageCleanupService;
 import com.ds.goroute.utils.ActivityBookingSearchFieldHelper;
 import com.ds.goroute.utils.DestinationMatchUtils;
 import com.ds.goroute.utils.JsonUtils;
-import com.ds.goroute.utils.LuceneTitleQueryBuilder;
+import com.ds.goroute.utils.LuceneKeywordQuery;
 import com.fasterxml.jackson.core.type.TypeReference;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.apache.lucene.analysis.standard.StandardAnalyzer;
+import org.apache.lucene.analysis.Analyzer;
 import org.apache.lucene.document.*;
 import org.apache.lucene.index.*;
 import org.apache.lucene.queryparser.classic.QueryParser;
@@ -63,6 +63,17 @@ public class ActivityBookingServiceImpl implements ActivityBookingService {
     private static final int MAX_GEO_CANDIDATES = 5000;
     private static final int MAX_LUCENE_FETCH = 500;
     private static final int REINDEX_BATCH_SIZE = 200;
+    private static final String TITLE_FIELD = "title";
+    private static final String SEARCH_TEXT_FIELD = "searchText";
+    private static final int MAX_KEYWORD_WORDS = 8;
+    /**
+     * The keyword rules of the place and Feed searches ({@link LuceneKeywordQuery}): a word in
+     * the title weighs as it does in a place's name, one found only in the address, stops or
+     * destinations weighs less.
+     */
+    private static final List<LuceneKeywordQuery.Field> KEYWORD_FIELDS = List.of(
+            new LuceneKeywordQuery.Field(TITLE_FIELD, 4f, 2f, 0.75f, 10f, 1, 4),
+            new LuceneKeywordQuery.Field(SEARCH_TEXT_FIELD, 1f, 0.5f, 0.25f, 0f, 3, 5));
 
     private final ActivityBookingRepository repository;
     private final PlaceRepository placeRepository;
@@ -74,11 +85,11 @@ public class ActivityBookingServiceImpl implements ActivityBookingService {
     private Directory directory;
     private IndexWriter writer;
     private SearcherManager searcherManager;
-    private StandardAnalyzer analyzer;
+    private Analyzer analyzer;
 
     @PostConstruct
     public void init() throws IOException {
-        analyzer = new StandardAnalyzer();
+        analyzer = LuceneKeywordQuery.createAnalyzer();
         java.nio.file.Path indexDir = Paths.get("data", "lucene-index", "activity-bookings");
         java.nio.file.Files.createDirectories(indexDir);
         directory = FSDirectory.open(indexDir);
@@ -500,14 +511,16 @@ public class ActivityBookingServiceImpl implements ActivityBookingService {
         Document doc = new Document();
 
         doc.add(new StringField("id", booking.getId().toString(), Field.Store.YES));
-        doc.add(new TextField("title", booking.getTitle() != null ? booking.getTitle() : "", Field.Store.YES));
+        doc.add(new TextField(TITLE_FIELD,
+                booking.getTitle() != null ? LuceneKeywordQuery.normalize(booking.getTitle()) : "",
+                Field.Store.YES));
         doc.add(new TextField(
                 "description",
                 booking.getDescription() != null ? booking.getDescription() : "",
                 Field.Store.NO));
 
         String searchText = buildSearchText(booking);
-        doc.add(new TextField("searchText", searchText, Field.Store.NO));
+        doc.add(new TextField(SEARCH_TEXT_FIELD, LuceneKeywordQuery.normalize(searchText), Field.Store.NO));
 
         doc.add(new StringField("departingFrom", booking.getDepartingFrom() != null ? booking.getDepartingFrom() : "", Field.Store.YES));
 
@@ -573,8 +586,17 @@ public class ActivityBookingServiceImpl implements ActivityBookingService {
         return String.join(" ", terms);
     }
 
-    private Query buildTextSearchQuery(String query) throws Exception {
-        return LuceneTitleQueryBuilder.build(query, analyzer);
+    /**
+     * Every word of the keyword in the title or the search text, accents optional, the last
+     * word also as a start, one wrong letter forgiven in longer words (an exact word scores
+     * above its typo).
+     */
+    private Query buildTextSearchQuery(String query) {
+        List<LuceneKeywordQuery.Word> words = LuceneKeywordQuery.words(query, MAX_KEYWORD_WORDS);
+        if (words.isEmpty()) {
+            return new MatchNoDocsQuery();
+        }
+        return LuceneKeywordQuery.build(words, KEYWORD_FIELDS, LuceneKeywordQuery.Match.TYPO);
     }
 
     private ActivityBookingResponse mapToResponse(ActivityBooking booking) {
@@ -985,7 +1007,7 @@ public class ActivityBookingServiceImpl implements ActivityBookingService {
             List<ActivityBooking> bookings, String query, Float minLuceneScore) throws Exception {
         IndexSearcher searcher = searcherManager.acquire();
         try {
-            Query textQuery = LuceneTitleQueryBuilder.build(query, analyzer);
+            Query textQuery = buildTextSearchQuery(query);
             Map<String, Float> scoresById = scoreBookings(searcher, textQuery, bookings);
 
             List<ScoredBooking> scoredBookings = new ArrayList<>();

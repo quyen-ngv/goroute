@@ -128,6 +128,12 @@ public class PostResponseAssembler {
                 .filter(item -> item.getId().equals(post.getCoverMediaId()))
                 .findFirst()
                 .orElse(null);
+        Map<UUID, PostMediaResponse> mediaById = mediaResponses.stream()
+                .collect(Collectors.toMap(PostMediaResponse::getId, item -> item, (first, second) -> first));
+        List<PostMediaResponse> featured = PostEditor.featuredMediaIds(post).stream()
+                .map(mediaById::get)
+                .filter(Objects::nonNull)
+                .toList();
         boolean isOwn = view.viewerId() != null && view.viewerId().equals(post.getUserId());
         boolean isManagedAuthor = author != null && Boolean.TRUE.equals(author.getManagedByAdmin());
         boolean isLive = !Boolean.TRUE.equals(post.getIsRemoved());
@@ -142,6 +148,7 @@ public class PostResponseAssembler {
                 .visibility(post.getVisibility())
                 .readMinutes(post.getReadMinutes() == null ? 1 : post.getReadMinutes())
                 .cover(cover)
+                .featured(featured)
                 .media(mediaResponses)
                 .places(placeRefs.stream()
                         .map(ref -> places.get(ref.getPlaceId()))

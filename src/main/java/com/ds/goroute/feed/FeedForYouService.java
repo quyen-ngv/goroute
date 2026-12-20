@@ -27,6 +27,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
@@ -80,6 +81,9 @@ public class FeedForYouService {
     /** Field-injected and optional so the hand-built service in unit tests keeps its constructor. */
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private com.ds.goroute.service.trip.FeedTripRulesProvider tripRulesProvider;
+    /** Optional for the same reason; without it no post is pushed down for having been served. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.ds.goroute.feed.session.FeedServedMemory servedMemory;
 
     public FeedForYouPageResponse page(UUID viewerId, FeedFilterSpec spec, String cursor, int size,
                                        Double deviceLat, Double deviceLng, boolean contextOff,
@@ -127,6 +131,11 @@ public class FeedForYouService {
         List<FeedForYouPageResponse.Item> items = enrich(viewerId, slice, offset, session, servedRows);
         if (viewerId != null) {
             eventLogger.log(servedRows);
+            if (servedMemory != null) {
+                servedMemory.served(viewerId, servedRows.stream()
+                        .map(row -> row.getItemType() + ':' + row.getItemId())
+                        .toList());
+            }
         }
 
         return FeedForYouPageResponse.builder()
@@ -153,6 +162,8 @@ public class FeedForYouService {
         ViewerContext context = contexts.resolve(viewerId, deviceLat, deviceLng, contextOff, contextOffTrips);
         int minCandidates = w.i("caps.minCandidates", 120);
         int maxCandidates = w.i("caps.maxCandidates", 1400);
+        Map<String, Integer> servedBefore = servedMemory == null ? Map.of()
+                : servedMemory.timesServed(viewerId, Duration.ofHours(w.i("seen.servedWindowHours", 24)));
 
         Map<String, FeedCandidate> pool = new LinkedHashMap<>();
         Set<FeedCandidateQuery> alreadyRead = new HashSet<>();
@@ -164,7 +175,7 @@ public class FeedForYouService {
             }
             level = attempt;
             collect(pool, alreadyRead, surface, context, spec, w, attempt, maxCandidates);
-            usable = usable(pool, exclude, context, spec, w, attempt, now);
+            usable = usable(pool, exclude, servedBefore, context, spec, w, attempt, now);
             if (usable.size() >= minCandidates) {
                 break;
             }
@@ -312,6 +323,7 @@ public class FeedForYouService {
      * viewer saw repeatedly lately (D8). Under a chip nothing seen is left out.
      */
     private static List<FeedCandidate> usable(Map<String, FeedCandidate> pool, Set<String> exclude,
+                                              Map<String, Integer> servedBefore,
                                               ViewerContext context, FeedFilterSpec spec, FeedWeights w,
                                               FillLevel level, LocalDateTime now) {
         ScoreFactor.Request request = new ScoreFactor.Request(context, spec, w, level, now);
@@ -323,6 +335,7 @@ public class FeedForYouService {
                 continue;
             }
             candidate.seen(context.getSeen().get(key));
+            candidate.servedTimes(servedBefore.getOrDefault(key, 0));
             if (dropRepeated && candidate.seen() != null
                     && ScoreFactors.Seen.repeatedlySeen(candidate.seen(), request)) {
                 continue;
@@ -449,15 +462,16 @@ public class FeedForYouService {
     /** Authors of the loaded page with a block either way with the viewer: one query per page. */
     private Set<UUID> blockedAuthors(UUID viewerId, Map<UUID, UserCheckinResponse> checkins,
                                      Map<UUID, UserReviewResponse> reviews, Map<UUID, PublicTripResponse> trips) {
+        // Never Set.of(): the page asks it about a post whose author is null, and that throws.
         if (viewerId == null) {
-            return Set.of();
+            return new HashSet<>();
         }
         Set<UUID> authors = new HashSet<>();
         checkins.values().forEach(checkin -> authors.add(checkin.getUserId()));
         reviews.values().forEach(review -> authors.add(review.getUserId()));
         trips.values().forEach(trip -> authors.add(trip.getOwnerId()));
         authors.remove(null);
-        return authors.isEmpty() ? Set.of() : userBlockService.blockedAmong(viewerId, authors);
+        return authors.isEmpty() ? new HashSet<>() : userBlockService.blockedAmong(viewerId, authors);
     }
 
     // ---------------------------------------------------------------------------------------

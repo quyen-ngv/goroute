@@ -48,11 +48,16 @@ import org.apache.lucene.index.SortedNumericDocValues;
 import org.apache.lucene.index.Term;
 import org.apache.lucene.search.BooleanClause;
 import org.apache.lucene.search.BooleanQuery;
+import org.apache.lucene.search.Collector;
+import org.apache.lucene.search.FilterCollector;
+import org.apache.lucene.search.FilterLeafCollector;
 import org.apache.lucene.search.IndexSearcher;
 import org.apache.lucene.search.IndexOrDocValuesQuery;
+import org.apache.lucene.search.LeafCollector;
 import org.apache.lucene.search.MatchAllDocsQuery;
 import org.apache.lucene.search.MatchNoDocsQuery;
 import org.apache.lucene.search.Query;
+import org.apache.lucene.search.Scorable;
 import org.apache.lucene.search.ScoreDoc;
 import org.apache.lucene.search.SearcherFactory;
 import org.apache.lucene.search.SearcherManager;
@@ -63,6 +68,7 @@ import org.apache.lucene.search.SortField;
 import org.apache.lucene.search.TermInSetQuery;
 import org.apache.lucene.search.TermQuery;
 import org.apache.lucene.search.TopDocs;
+import org.apache.lucene.search.TopFieldCollector;
 import org.apache.lucene.store.Directory;
 import org.apache.lucene.store.FSDirectory;
 import org.apache.lucene.util.BytesRef;
@@ -720,13 +726,23 @@ public class PlaceSearchIndexServiceImpl implements PlaceSearchIndexService {
                 case POPULARITY -> PROMINENCE_DESCENDING_SORT;
                 case RELEVANCE -> null;
             };
-            TopDocs topDocs = sort == null
-                    ? searcher.search(query, requestedHits)
-                    : searcher.search(query, requestedHits, sort, criteria.minLuceneScore() != null);
+            TopDocs topDocs;
+            if (sort == null) {
+                topDocs = searcher.search(query, requestedHits);
+            } else if (criteria.minLuceneScore() == null) {
+                topDocs = searcher.search(query, requestedHits, sort);
+            } else {
+                // Sorted by rating or prominence, the hits are not in score order: the floor is
+                // applied while collecting, so the page holds the best-sorted places above it.
+                TopFieldCollector sorted = TopFieldCollector.create(sort, requestedHits, Integer.MAX_VALUE);
+                searcher.search(query, new MinScoreCollector(sorted, criteria.minLuceneScore()));
+                topDocs = sorted.topDocs();
+            }
             List<UUID> ids = new ArrayList<>(criteria.size());
             int qualifyingHitIndex = 0;
             for (ScoreDoc scoreDoc : topDocs.scoreDocs) {
-                if (criteria.minLuceneScore() != null && scoreDoc.score < criteria.minLuceneScore()) {
+                if (sort == null && criteria.minLuceneScore() != null
+                        && scoreDoc.score < criteria.minLuceneScore()) {
                     break;
                 }
                 if (qualifyingHitIndex++ < offset) {
@@ -1060,6 +1076,42 @@ public class PlaceSearchIndexServiceImpl implements PlaceSearchIndexService {
 
     private static long cellKey(long x, long y) {
         return (x << 32) | y;
+    }
+
+    /** Passes on only the hits scoring at least {@code minScore}. */
+    private static final class MinScoreCollector extends FilterCollector {
+
+        private final float minScore;
+
+        MinScoreCollector(Collector in, float minScore) {
+            super(in);
+            this.minScore = minScore;
+        }
+
+        @Override
+        public LeafCollector getLeafCollector(LeafReaderContext context) throws IOException {
+            return new FilterLeafCollector(super.getLeafCollector(context)) {
+                private Scorable scorer;
+
+                @Override
+                public void setScorer(Scorable scorer) throws IOException {
+                    this.scorer = scorer;
+                    super.setScorer(scorer);
+                }
+
+                @Override
+                public void collect(int doc) throws IOException {
+                    if (scorer.score() >= minScore) {
+                        super.collect(doc);
+                    }
+                }
+            };
+        }
+
+        @Override
+        public ScoreMode scoreMode() {
+            return ScoreMode.COMPLETE;
+        }
     }
 
     /**

@@ -434,23 +434,28 @@ public final class LuceneKeywordQuery {
         int count = slots.size();
         boolean last = index == count - 1;
         boolean alone = count == 1;
-        BooleanQuery.Builder anyField = new BooleanQuery.Builder();
+        BooleanQuery.Builder inNames = new BooleanQuery.Builder();
         if (!slot.areaOnly()) {
             for (Field field : fields) {
-                add(anyField, new TermQuery(new Term(field.name(), folded)), field.termBoost());
+                add(inNames, new TermQuery(new Term(field.name(), folded)), field.termBoost());
                 if (word.accented() != null) {
-                    add(anyField, new TermQuery(new Term(field.name(), word.accented())), field.termBoost());
+                    add(inNames, new TermQuery(new Term(field.name(), word.accented())), field.termBoost());
                 }
                 int minPrefix = alone ? Math.max(MIN_LONE_PREFIX_LENGTH, field.minPrefixLength()) : field.minPrefixLength();
                 if (last && folded.length() >= minPrefix) {
-                    add(anyField, new PrefixQuery(new Term(field.name(), folded)), field.prefixBoost());
+                    add(inNames, new PrefixQuery(new Term(field.name(), folded)), field.prefixBoost());
                 }
                 Query typo = typoQuery(field, folded, word.latin(), match);
                 if (typo != null) {
-                    add(anyField, typo, field.fuzzyBoost());
+                    add(inNames, typo, field.fuzzyBoost());
                 }
             }
         }
+        // A word counts once, by what explains it best: "phở" in the name of a place gains
+        // nothing from the place also being a phở restaurant. Added up, three "Phở Mai" filed
+        // under "Pho restaurant" stood over the nearer one filed under "Family restaurant".
+        List<Query> explanations = new ArrayList<>();
+        addExplanation(explanations, inNames);
         if (extras != null) {
             String before = index > 0 ? slots.get(index - 1).word().folded() + PAIR_SEPARATOR + folded : null;
             String after = last ? null : folded + PAIR_SEPARATOR + slots.get(index + 1).word().folded();
@@ -462,13 +467,23 @@ public final class LuceneKeywordQuery {
                 if (slot.areaOnly() && !field.area()) {
                     continue;
                 }
-                addTermMatches(anyField, field, folded, before, after, last, typing, typos && field.area());
+                BooleanQuery.Builder inField = new BooleanQuery.Builder();
+                addTermMatches(inField, field, folded, before, after, last, typing, typos && field.area());
+                addExplanation(explanations, inField);
             }
             if (extras.numberField() != null && !slot.areaOnly() && Character.isDigit(folded.charAt(0))) {
-                add(anyField, new TermQuery(new Term(extras.numberField(), folded)), extras.numberBoost());
+                explanations.add(new BoostQuery(
+                        new TermQuery(new Term(extras.numberField(), folded)), extras.numberBoost()));
             }
         }
-        return anyField.build();
+        return explanations.size() == 1 ? explanations.get(0) : new DisjunctionMaxQuery(explanations, 0f);
+    }
+
+    private static void addExplanation(List<Query> explanations, BooleanQuery.Builder matches) {
+        BooleanQuery query = matches.build();
+        if (!query.clauses().isEmpty()) {
+            explanations.add(query);
+        }
     }
 
     /**

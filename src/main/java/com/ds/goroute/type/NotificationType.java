@@ -82,6 +82,8 @@ public enum NotificationType {
     // Other
     ROUTE_OPTIMIZED,
     TRIP_REMINDER,
+    /** A todo item's own reminder (V310), to its assignees or the whole trip. */
+    TODO_REMINDER,
     TRIP_CLONED,
 
     // Scheduled itinerary notifications

@@ -1,10 +1,12 @@
 package com.ds.goroute.controller;
 
 import com.ds.goroute.annotations.CurrentUser;
+import com.ds.goroute.dto.request.BulkActivityRequest;
 import com.ds.goroute.dto.request.CreateActivityRequest;
 import com.ds.goroute.dto.request.ReorderActivitiesRequest;
 import com.ds.goroute.dto.request.UpdateActivityRequest;
 import com.ds.goroute.dto.response.ActivityResponse;
+import com.ds.goroute.dto.response.BulkActivityResponse;
 import com.ds.goroute.service.ActivityService;
 import com.ds.goroute.dto.BaseResponse;
 import jakarta.validation.Valid;
@@ -61,6 +63,15 @@ public class ActivityController extends BaseController {
             @CurrentUser UUID userId) {
         activityService.deleteActivity(tripId, activityId, userId);
         return ResponseEntity.ok(ofSucceeded(null));
+    }
+
+    /** Deletes several activities, or moves them to one day, at once. */
+    @PostMapping("/bulk")
+    public ResponseEntity<BaseResponse<BulkActivityResponse>> bulkUpdateActivities(
+            @PathVariable UUID tripId,
+            @Valid @RequestBody BulkActivityRequest request,
+            @CurrentUser UUID userId) {
+        return ResponseEntity.ok(ofSucceeded(activityService.bulkUpdate(tripId, request, userId)));
     }
 
     @PutMapping("/reorder")

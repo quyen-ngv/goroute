@@ -14,6 +14,8 @@ import java.util.UUID;
 @AllArgsConstructor
 public class AssistantMeResponse {
     private boolean available;
+    /** Pengoo may optimise trips for the caller (TRIP_OPTIMIZER.ENABLED, or beta). */
+    private boolean optimizerAvailable;
     private String tier;
     private UUID botUserId;
     private String name;

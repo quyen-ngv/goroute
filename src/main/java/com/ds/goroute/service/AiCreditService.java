@@ -167,6 +167,45 @@ public class AiCreditService {
         repository.updateWallet(wallet);
     }
 
+    /** Credits one Pengoo trip optimisation card costs now. */
+    public int tripOptimizeCost() {
+        return config.getInt(BusinessConfigKey.AI_CREDIT_TRIP_OPTIMIZE_COST);
+    }
+
+    /** Whether the user's balance covers an optimisation card; beta users always may. */
+    @Transactional
+    public boolean canPayTripOptimization(UUID userId) {
+        if (betaAccess.isBetaUser(userId)) return true;
+        return openWallet(userId).balance().compareTo(BigDecimal.valueOf(tripOptimizeCost())) >= 0;
+    }
+
+    /**
+     * Charges one optimisation card. Keyed by the proposal, so a retried answer never pays twice.
+     * It never refuses: the tool checked the balance before the card was made, and a card made
+     * while the balance ran low may overdraw like any running AI task.
+     */
+    @Transactional
+    public void chargeTripOptimization(UUID userId, UUID proposalId) {
+        int cost = tripOptimizeCost();
+        if (cost <= 0) return;
+        AiCreditWallet wallet = openWallet(userId);
+        String key = "trip_optimize:" + proposalId;
+        if (repository.hasReference(key)) return;
+        BigDecimal credits = BigDecimal.valueOf(cost);
+        Split split = split(wallet, credits);
+        record(wallet, AiCreditTransaction.builder()
+                .transactionType(AiCreditTransactionType.CHARGE.name())
+                .planAmount(split.plan().negate())
+                .earnedAmount(split.earned().negate())
+                .purchasedAmount(split.purchased().negate())
+                .referenceKey(key)
+                .feature(AiCreditFeature.ASSISTANT.name())
+                .note("trip optimisation " + proposalId)
+                .build());
+        wallet.setLifetimeSpent(wallet.getLifetimeSpent().add(credits));
+        repository.updateWallet(wallet);
+    }
+
     /**
      * Exchanges Stars one way into the earned bucket at AI_CREDIT.STAR_EXCHANGE_RATE, within
      * AI_CREDIT.STAR_EXCHANGE_MONTHLY_CAP credits per wallet period.
@@ -500,6 +539,7 @@ public class AiCreditService {
                 .minBalance(minBalance)
                 .unlimited(betaAccess.isBetaUser(userId))
                 .tripCreationCost(tripCreationCost())
+                .tripOptimizeCost(tripOptimizeCost())
                 .starExchange(exchangeTerms(wallet))
                 .build();
     }

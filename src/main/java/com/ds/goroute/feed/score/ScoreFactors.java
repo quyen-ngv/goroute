@@ -140,6 +140,11 @@ public final class ScoreFactors {
      * Seen: a post the viewer already saw goes down, one they opened further. Under a chip the
      * viewer is browsing a topic, so the push is gentler. From fill level L3, posts seen
      * repeatedly come back too, far down (the ranking service let them through).
+     *
+     * <p>The app reports a post as seen once per run of the app, so what the server itself
+     * served counts too: each earlier ranking that served the post lately pushes it further
+     * down (seen.servedFactor), reported as seen or not. Without it every refresh would put the
+     * same posts on top, in the same order.
      */
     @Component
     @Order(60)
@@ -152,18 +157,19 @@ public final class ScoreFactors {
         @Override
         public double apply(FeedCandidate candidate, Request request) {
             FeedViewerRows.Seen seen = candidate.seen();
-            if (seen == null) {
-                return 1.0;
-            }
             FeedWeights w = request.weights();
             if (request.spec().narrowed()) {
-                return w.d("seen.chipFactor", 0.7);
+                return seen == null ? 1.0 : w.d("seen.chipFactor", 0.7);
             }
-            double factor = seen.isOpened() ? w.d("seen.openedFactor", 0.15) : w.d("seen.onceFactor", 0.25);
-            if (request.level().atLeast(FeedTypes.FillLevel.L3) && repeatedlySeen(seen, request)) {
-                factor *= w.d("fillLadder.seenPenalty", 0.3);
+            double factor = 1.0;
+            if (seen != null) {
+                factor = seen.isOpened() ? w.d("seen.openedFactor", 0.15) : w.d("seen.onceFactor", 0.25);
+                if (request.level().atLeast(FeedTypes.FillLevel.L3) && repeatedlySeen(seen, request)) {
+                    factor *= w.d("fillLadder.seenPenalty", 0.3);
+                }
             }
-            return factor;
+            int served = Math.min(candidate.servedTimes(), w.i("seen.servedMaxTimes", 6));
+            return served > 0 ? factor * Math.pow(w.d("seen.servedFactor", 0.6), served) : factor;
         }
 
         /** Seen at least seen.maxTimesInWindow times, the last within seen.excludeWindowDays. */

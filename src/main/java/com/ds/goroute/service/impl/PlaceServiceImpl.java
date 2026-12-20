@@ -4,6 +4,8 @@ import com.ds.goroute.dto.request.BatchUpdatePlaceImagesRequest;
 import com.ds.goroute.dto.request.ImportPlaceRequest;
 import com.ds.goroute.dto.request.ReviewInput;
 import com.ds.goroute.dto.request.UpdatePlaceRequest;
+import com.ds.goroute.dto.request.SetPlacePromotionRequest;
+import com.ds.goroute.dto.response.PlacePromotionResponse;
 import com.ds.goroute.dto.PlaceSearchCriteria;
 import com.ds.goroute.constant.ErrorConstant;
 import com.ds.goroute.type.PlaceSubType;
@@ -20,6 +22,7 @@ import com.ds.goroute.config.filter.AcceptLanguageFilter;
 import com.ds.goroute.entity.Place;
 import com.ds.goroute.entity.PlaceReview;
 import com.ds.goroute.entity.PlaceTranslation;
+import com.ds.goroute.entity.PlacePromotionRow;
 import com.ds.goroute.entity.PlaceTrendingRow;
 import com.ds.goroute.event.PlaceActivatedEvent;
 import com.ds.goroute.exception.BusinessException;
@@ -615,16 +618,78 @@ public class PlaceServiceImpl implements PlaceService {
     @Transactional(readOnly = true)
     public List<PlaceResponse> getTrendingPlaces(BigDecimal latitude, BigDecimal longitude, BigDecimal radiusKm,
                                                  List<String> placeGroups, PlaceTrendingPeriod period, int size) {
-        List<UUID> orderedIds = placeRepository.findTrendingUsage(
-                        latitude, longitude, radiusKm.multiply(BigDecimal.valueOf(1000)),
-                        // A trip an AI job wrote is not a traveller's choice: left out, as for the planner.
-                        normalizedPlaceGroups(placeGroups), period.getDays(), true, size).stream()
-                .map(PlaceTrendingRow::getPlaceId)
-                .toList();
+        List<PlaceTrendingRow> rows = placeRepository.findTrendingUsage(
+                latitude, longitude, radiusKm.multiply(BigDecimal.valueOf(1000)),
+                // A trip an AI job wrote is not a traveller's choice: left out, as for the planner.
+                normalizedPlaceGroups(placeGroups), period.getDays(), true, true, size);
+        List<UUID> orderedIds = rows.stream().map(PlaceTrendingRow::getPlaceId).toList();
         if (orderedIds.isEmpty()) {
             return new ArrayList<>();
         }
-        return toListResponses(inIdOrder(orderedIds, placeRepository.findListSummaryByIds(orderedIds, true)));
+        Set<UUID> promotedIds = rows.stream().filter(PlaceTrendingRow::isPromoted)
+                .map(PlaceTrendingRow::getPlaceId).collect(Collectors.toSet());
+        List<PlaceResponse> responses =
+                toListResponses(inIdOrder(orderedIds, placeRepository.findListSummaryByIds(orderedIds, true)));
+        for (PlaceResponse response : responses) {
+            if (promotedIds.contains(response.getId())) {
+                response.setPromoted(true);
+            }
+        }
+        return responses;
+    }
+
+    private static final int MAX_PROMOTIONS_LISTED = 200;
+
+    @Override
+    @Transactional
+    public PlacePromotionResponse adminSetPromotion(UUID placeId, SetPlacePromotionRequest request) {
+        int priority = request.getPriority() == null ? 0 : request.getPriority();
+        if (!placeRepository.updatePromotion(placeId, request.getDays(), priority)) {
+            throw new BusinessException(ErrorConstant.PLACE_NOT_FOUND);
+        }
+        log.info("Place promoted: placeId={} days={} priority={}", placeId, request.getDays(), priority);
+        return promotionOf(placeId);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public PlacePromotionResponse adminGetPromotion(UUID placeId) {
+        return promotionOf(placeId);
+    }
+
+    @Override
+    @Transactional
+    public PlacePromotionResponse adminClearPromotion(UUID placeId) {
+        if (!placeRepository.updatePromotion(placeId, null, 0)) {
+            throw new BusinessException(ErrorConstant.PLACE_NOT_FOUND);
+        }
+        log.info("Place promotion ended: placeId={}", placeId);
+        return promotionOf(placeId);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<PlacePromotionResponse> adminListPromotions() {
+        return placeRepository.findActivePromotions(MAX_PROMOTIONS_LISTED).stream()
+                .map(PlaceServiceImpl::toPromotionResponse)
+                .toList();
+    }
+
+    private PlacePromotionResponse promotionOf(UUID placeId) {
+        return placeRepository.findPromotion(placeId)
+                .map(PlaceServiceImpl::toPromotionResponse)
+                .orElseThrow(() -> new BusinessException(ErrorConstant.PLACE_NOT_FOUND));
+    }
+
+    private static PlacePromotionResponse toPromotionResponse(PlacePromotionRow row) {
+        return PlacePromotionResponse.builder()
+                .placeId(row.getPlaceId())
+                .name(row.getName())
+                .address(row.getAddress())
+                .promoted(row.getPromotedUntil() != null)
+                .promotedUntil(row.getPromotedUntil())
+                .priority(row.getPriority())
+                .build();
     }
 
     @Override

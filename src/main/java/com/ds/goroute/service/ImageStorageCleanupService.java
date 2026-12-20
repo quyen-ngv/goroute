@@ -53,6 +53,8 @@ public class ImageStorageCleanupService {
      * puts them back on it.
      */
     private static final Duration MIN_ORPHAN_AGE = Duration.ofDays(14);
+    /** The floor of an admin-chosen age: a running import uploads photos before it writes the row. */
+    private static final Duration MIN_MANUAL_ORPHAN_AGE = Duration.ofHours(1);
 
     /** Every text, JSON and text-array column of the application schema. */
     private static final String TEXT_COLUMNS_SQL = """
@@ -263,6 +265,26 @@ public class ImageStorageCleanupService {
             boolean backupBeforeDelete,
             String backupPrefix
     ) {
+        return cleanupOrphanedImages(entities, requestedPrefixes, dryRun, limit, backupBeforeDelete, backupPrefix,
+                MIN_ORPHAN_AGE);
+    }
+
+    /**
+     * The admin sweep with a chosen minimum age (owner 2026-11-25: freshly trimmed place photos
+     * must be removable without waiting 14 days). {@code minAge} below {@link #MIN_MANUAL_ORPHAN_AGE}
+     * is raised to it so a file an import is writing right now is never taken.
+     */
+    public OrphanImageCleanupResult cleanupOrphanedImages(
+            Collection<String> entities,
+            Collection<String> requestedPrefixes,
+            boolean dryRun,
+            int limit,
+            boolean backupBeforeDelete,
+            String backupPrefix,
+            Duration minAge
+    ) {
+        Duration effectiveMinAge = minAge == null ? MIN_ORPHAN_AGE
+                : minAge.compareTo(MIN_MANUAL_ORPHAN_AGE) < 0 ? MIN_MANUAL_ORPHAN_AGE : minAge;
         List<String> normalizedEntities = normalizeEntities(entities);
         Set<String> prefixes = resolvePrefixes(normalizedEntities, requestedPrefixes);
 
@@ -281,7 +303,7 @@ public class ImageStorageCleanupService {
             }
         }
 
-        Instant newestDeletable = Instant.now().minus(MIN_ORPHAN_AGE);
+        Instant newestDeletable = Instant.now().minus(effectiveMinAge);
         List<String> allOrphanKeys = new ArrayList<>();
         int tooNewCount = 0;
         for (String key : scanned.keySet().stream().sorted().toList()) {
@@ -316,7 +338,7 @@ public class ImageStorageCleanupService {
         }
 
         log.info(
-                "Image orphan cleanup completed. dryRun={}, prefixes={}, scanned={}, referenced={}, totalOrphans={}, returnedOrphans={}, keptTooNew={}, minAgeDays={}, backedUp={}, deleted={}",
+                "Image orphan cleanup completed. dryRun={}, prefixes={}, scanned={}, referenced={}, totalOrphans={}, returnedOrphans={}, keptTooNew={}, minAgeHours={}, backedUp={}, deleted={}",
                 dryRun,
                 prefixes,
                 scanned.size(),
@@ -324,7 +346,7 @@ public class ImageStorageCleanupService {
                 allOrphanKeys.size(),
                 orphanKeys.size(),
                 tooNewCount,
-                MIN_ORPHAN_AGE.toDays(),
+                effectiveMinAge.toHours(),
                 backupCount,
                 deletedCount
         );
@@ -339,7 +361,7 @@ public class ImageStorageCleanupService {
                 allOrphanKeys.size(),
                 allOrphanKeys.size() > orphanKeys.size(),
                 tooNewCount,
-                MIN_ORPHAN_AGE.toDays(),
+                effectiveMinAge.toDays(),
                 deletedCount,
                 backupCount,
                 resolvedBackupPrefix,

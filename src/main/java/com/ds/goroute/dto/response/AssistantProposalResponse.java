@@ -53,6 +53,17 @@ public class AssistantProposalResponse {
      * trip it created.
      */
     private AssistantTripPlanResponse plan;
+    /**
+     * OPTIMIZE_PLAN: one row per changed stop, as text: {@code id} (the activity), {@code activityName},
+     * {@code fromDay}, {@code toDay}, {@code fromStart}, {@code toStart}, {@code fromEnd}, {@code toEnd}
+     * (times HH:mm, absent when the stop has none), and {@code applied} once the card was applied.
+     */
+    private List<Map<String, String>> changes;
+    /** OPTIMIZE_PLAN: the straight-line km of the optimised days before and after. */
+    private Double kmBefore;
+    private Double kmAfter;
+    /** OPTIMIZE_PLAN: applied less than 24 h ago, so an owner or editor may still try to undo it. */
+    private Boolean undoAvailable;
     private UUID resolvedByUserId;
     private String resolvedByName;
     private LocalDateTime resolvedAt;

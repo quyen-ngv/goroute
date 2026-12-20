@@ -66,6 +66,7 @@ import java.util.stream.Stream;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
+import com.ds.goroute.utils.GoogleMapsUrlUtils;
 import com.ds.goroute.utils.PlaceImportCandidateKey;
 import com.ds.goroute.utils.PlaceIdentityMatcher;
 
@@ -528,9 +529,14 @@ public class PlaceImportJobServiceImpl implements PlaceImportJobService {
                 failItem(item, "No Google Maps place candidate found for: " + candidate.searchQuery);
                 return;
             }
-            enrichFromResolve(candidate);
-            applyCandidateToItem(item, candidate);
+            // A link that already names its place (query_place_id / cid) is matched without the
+            // Python resolve call, so an existing place is found even while the scrape service is down.
             Place existingPlace = findExistingPlace(candidate);
+            if (existingPlace == null) {
+                enrichFromResolve(candidate);
+                existingPlace = findExistingPlace(candidate);
+            }
+            applyCandidateToItem(item, candidate);
             if (existingPlace != null) {
                 item.setExistingPlaceId(existingPlace.getId());
                 item.setImportedPlaceId(existingPlace.getId());
@@ -1255,6 +1261,7 @@ public class PlaceImportJobServiceImpl implements PlaceImportJobService {
             candidate.sourceOriginalUrl = url;
             candidate.visibilityStatus = visibilityStatus;
             candidate.includeReviews = false;
+            candidate.takeIdsFromUrl();
             return candidate;
         }
 
@@ -1285,6 +1292,7 @@ public class PlaceImportJobServiceImpl implements PlaceImportJobService {
             candidate.visibilityStatus = visibilityStatus;
             candidate.includeReviews = false;
             candidate.proposalNote = note;
+            candidate.takeIdsFromUrl();
             return candidate;
         }
 
@@ -1296,7 +1304,14 @@ public class PlaceImportJobServiceImpl implements PlaceImportJobService {
             candidate.name = activity.getName();
             candidate.url = url;
             candidate.sourceOriginalUrl = url;
+            candidate.takeIdsFromUrl();
             return candidate;
+        }
+
+        /** The Google place id and cid a pasted link already carries, so no resolve call is needed. */
+        private void takeIdsFromUrl() {
+            googlePlaceId = GoogleMapsUrlUtils.extractGooglePlaceId(url);
+            cid = GoogleMapsUrlUtils.extractCid(url);
         }
 
         private static String text(JsonNode node, String... fields) {

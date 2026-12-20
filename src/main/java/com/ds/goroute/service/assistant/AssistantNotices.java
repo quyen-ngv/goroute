@@ -47,6 +47,13 @@ final class AssistantNotices {
                 : "Pengoo can't help with that.";
     }
 
+    /** Added under an answer whose proposed changes all failed to become proposals. */
+    static String proposalsDropped(String language) {
+        return isVietnamese(language)
+                ? "_Mình chưa tạo được thay đổi để bạn bấm Áp dụng. Bạn nhắn lại yêu cầu, ghi rõ chuyến và ngày, để mình thử lại nhé._"
+                : "_I couldn't turn that into a change you can apply. Ask again, naming the trip and the day, and I'll retry._";
+    }
+
     static String emptyAnswer(String language) {
         return isVietnamese(language)
                 ? "Pengoo đã xem qua nhưng chưa có gì để gợi ý thêm."

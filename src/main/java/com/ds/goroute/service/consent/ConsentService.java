@@ -11,6 +11,7 @@ import com.ds.goroute.exception.BusinessException;
 import com.ds.goroute.repository.AssistantRepository;
 import com.ds.goroute.repository.UserConsentRepository;
 import com.ds.goroute.repository.UserRepository;
+import com.ds.goroute.service.BetaAccessService;
 import com.ds.goroute.service.BusinessConfigService;
 import com.ds.goroute.type.BusinessConfigKey;
 import lombok.RequiredArgsConstructor;
@@ -40,6 +41,7 @@ public class ConsentService {
     private final UserRepository users;
     private final BusinessConfigService config;
     private final AssistantRepository assistantRepository;
+    private final BetaAccessService betaAccess;
 
     @Transactional(readOnly = true)
     public ConsentStateResponse state(UUID userId) {
@@ -63,7 +65,7 @@ public class ConsentService {
                         || !Objects.equals(privacyVersion, acceptedPrivacy)
                         || !ageConfirmed)
                 .existingAccount(existing)
-                .analytics(answer(latest.get(ConsentPurpose.ANALYTICS)))
+                .analytics(effectiveAnalytics(userId, latest.get(ConsentPurpose.ANALYTICS)))
                 .assistantMemory(answer(latest.get(ConsentPurpose.ASSISTANT_MEMORY)))
                 .profileSearchIndexing(answer(latest.get(ConsentPurpose.PROFILE_SEARCH_INDEXING)))
                 .build();
@@ -109,6 +111,18 @@ public class ConsentService {
     @Transactional(readOnly = true)
     public boolean isGranted(UUID userId, ConsentPurpose purpose) {
         return userId != null && consents.findLatestGranted(userId, purpose.name()).orElse(false);
+    }
+
+    /**
+     * The stored yes counts only while collection is switched on or for a beta user; the released
+     * app enables analytics from this value, so the switch has to act here.
+     */
+    private Boolean effectiveAnalytics(UUID userId, UserConsent row) {
+        if (!isTrue(row)) {
+            return answer(row);
+        }
+        return config.getBoolean(BusinessConfigKey.LEGAL_ANALYTICS_COLLECTION_ENABLED)
+                || betaAccess.isBetaUser(userId);
     }
 
     private Map<ConsentPurpose, UserConsent> latest(UUID userId) {

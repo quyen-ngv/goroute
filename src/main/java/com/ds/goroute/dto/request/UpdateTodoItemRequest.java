@@ -28,4 +28,10 @@ public class UpdateTodoItemRequest {
 
     /** The full new set of assignees; an empty list unassigns everyone. */
     private List<UUID> assigneeIds;
+
+    /** A new reminder instant; null leaves it (use {@link #clearReminder} to remove it). */
+    private java.time.OffsetDateTime remindAt;
+
+    /** True removes the reminder. */
+    private Boolean clearReminder;
 }

@@ -20,6 +20,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
@@ -57,6 +58,15 @@ public class InternalAiTripGenerationController extends BaseController {
             @RequestHeader("X-Attempt-Id") String attemptId,
             @Valid @RequestBody AiTripCandidateQueryRequest request) {
         return ResponseEntity.ok(ofSucceeded(service.trending(jobId, attemptId, request)));
+    }
+
+    /** The travel regions of a destination picked as a whole country; empty for any other destination. */
+    @GetMapping("/{jobId}/country-regions")
+    public ResponseEntity<BaseResponse<List<Map<String, Object>>>> countryRegions(
+            @PathVariable UUID jobId,
+            @RequestHeader("X-Attempt-Id") String attemptId,
+            @RequestParam UUID locationImageId) {
+        return ResponseEntity.ok(ofSucceeded(service.countryRegions(jobId, attemptId, locationImageId)));
     }
 
     @PostMapping("/{jobId}/resolve-candidates")

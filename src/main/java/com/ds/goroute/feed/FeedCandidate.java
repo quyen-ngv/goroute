@@ -23,6 +23,7 @@ public final class FeedCandidate {
     private boolean nearDevice;
     private int socialPeople;
     private FeedViewerRows.Seen seen;
+    private int servedTimes;
     private double score;
     /** Each score factor's value by name, in factor order: the features the post was ranked with. */
     private final Map<String, Double> features = new LinkedHashMap<>();
@@ -89,6 +90,15 @@ public final class FeedCandidate {
 
     public void seen(FeedViewerRows.Seen value) {
         seen = value;
+    }
+
+    /** Earlier rankings that served this post to the viewer lately (FeedServedMemory). */
+    public int servedTimes() {
+        return servedTimes;
+    }
+
+    public void servedTimes(int value) {
+        servedTimes = value;
     }
 
     public double score() {

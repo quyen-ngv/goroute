@@ -37,4 +37,8 @@ public class SavePlaceRequest {
     private Double rating;
     private String photoUrl;
     private List<String> tags;
+    /** The user's own note on the place (saved_place_marks.note); blank leaves the note as it is. */
+    @Size(max = SavedPlaceNoteRequest.MAX_NOTE_LENGTH)
+    @ModeratedText(contentType = ModeratedContentType.USER_PLACE, visibility = ModerationVisibility.PRIVATE)
+    private String note;
 }

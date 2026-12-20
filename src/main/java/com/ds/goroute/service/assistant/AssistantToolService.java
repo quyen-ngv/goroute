@@ -118,6 +118,9 @@ public class AssistantToolService {
     private final AssistantMapSearch mapSearch;
     private final AssistantAskerLocations askerLocations;
     private final ObjectMapper objectMapper;
+    /** Absent in hand-built tests, where optimize_trip then answers that it is not available. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private AssistantTripOptimizations optimizations;
 
     public Map<String, Object> execute(UUID turnId, String tool, Map<String, Object> args) {
         AssistantTurn turn = turns.requireRunning(turnId);
@@ -140,6 +143,7 @@ public class AssistantToolService {
                 case "get_place_community" -> placeCommunity(turn, input);
                 case "get_trip_checkins" -> tripCheckins(turn, trip, input);
                 case "rank_trip_places" -> rankTripPlaces(turn, trip, input);
+                case "optimize_trip" -> optimizeTrip(turn, trip, input);
                 case "explore_destinations" -> exploreDestinations();
                 case "get_destination_guide" -> destinationGuide(input);
                 default -> error("Unknown tool " + tool);
@@ -181,7 +185,14 @@ public class AssistantToolService {
                 ? mapSearch.search(turn.getUserId(), text(args.get("query")), anchor.lat(), anchor.lng(), radius,
                 MAX_RADIUS_KM, List.copyOf(found.values()))
                 : null;
-        boolean mapFound = map != null && !map.places().isEmpty();
+        if (map != null) {
+            // Google Maps hits that are catalogue places: full catalogue rows, matched by the asked name.
+            for (Place place : map.catalogue()) {
+                if (found.size() >= limit) break;
+                if (isPublic(place) && found.putIfAbsent(place.getId(), place) == null) byName.add(place.getId());
+            }
+        }
+        boolean mapFound = map != null && map.found();
         if (!mapFound && found.size() < limit && request.words() != null && request.hasKinds()) {
             int before = found.size();
             collect(found, findPlaces(anchor, null, request, radius, sort, limit), anchor, limit);
@@ -716,6 +727,66 @@ public class AssistantToolService {
         out.put("trip", target.getName());
         out.put("places", rows.stream().limit(15).toList());
         out.put("note", "trips = distinct app trips that plan the place (this one included); checkins = app users' check-ins there.");
+        return out;
+    }
+
+    /**
+     * A preview of re-ordering the trip's stops so the days travel less: the same deterministic
+     * plan an OPTIMIZE_PLAN card is built from. Nothing changes until a member applies the card,
+     * and the card costs the asker credits, so the answer says what it would save and costs.
+     */
+    private Map<String, Object> optimizeTrip(AssistantTurn turn, Trip trip, Map<String, Object> args) {
+        if (optimizations == null || !optimizations.available(turn.getUserId())) {
+            return error("Trip optimisation is not available to this user yet.");
+        }
+        Trip target = tripFor(turn, trip, args);
+        Double rawDay = number(args.get("day_number"));
+        Integer dayNumber = rawDay == null ? null : rawDay.intValue();
+        Map<String, Object> options = new LinkedHashMap<>();
+        options.put("keepActivityIds", args.get("keep_activity_ids"));
+        options.put("keepDays", args.get("keep_days"));
+        options.put("fitWishlist", args.get("fit_wishlist"));
+        options.put("fillGaps", args.get("fill_gaps"));
+        options.put("fills", args.get("fills"));
+        Map<String, Object> payload = new LinkedHashMap<>();
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("trip", target.getName());
+        if (dayNumber != null) out.put("dayNumber", dayNumber);
+        out.put("canEdit", tripAccessGuard.canEdit(target, turn.getUserId()));
+        AssistantTripOptimizer.Options parsed = AssistantTripOptimizations.options(options);
+        AssistantTripOptimizer.Plan plan = optimizations.plan(target, dayNumber, parsed);
+        if (plan != null && parsed.fillGaps()) {
+            out.put("holes", AssistantTripOptimizations.holes(plan));
+            out.put("holesNote", "Each hole: pick catalogue places with search_places (activity_id = nearActivityId, "
+                    + "else day; kind food for LUNCH/DINNER, sights otherwise; sort popular), never a 'map:' id. "
+                    + "EMPTY_DAY: 3-4 sights plus lunch and dinner, spaced by their length. Then call optimize_trip "
+                    + "again with fills [{day, start_time (HH:MM inside the hole), place_id}] to check them; each new "
+                    + "stop lasts 60 minutes.");
+        }
+        if (plan == null || !plan.worthIt()) {
+            out.put("worthIt", false);
+            out.put("note", "The order is already good (or too few stops can move): saving would be under 10% or 2 km, "
+                    + "and no wish-list place fits a day. Say so; do not propose OPTIMIZE_PLAN. Stops that never move: "
+                    + "transport, stays, starting point, bookings, events, backup options, untimed stops, stops without "
+                    + "coordinates, ticked-done stops, pinned stops, kept stops and days, past days. When holes are "
+                    + "listed, fill them as holesNote says instead.");
+            return out;
+        }
+        optimizations.fill(plan, dayNumber, parsed, payload);
+        out.put("worthIt", true);
+        out.put("kmBefore", payload.get("kmBefore"));
+        out.put("kmAfter", payload.get("kmAfter"));
+        out.put("changes", payload.get("changes"));
+        out.put("creditCost", optimizations.cost());
+        out.put("canPay", optimizations.canPay(turn.getUserId()));
+        out.put("note", "Straight-line km of the stops already planned (wish-list places added are extra rows with "
+                + "wishlistItemId and fromDay 0). To offer it, add one proposal {action: OPTIMIZE_PLAN, tripId, dayNumber "
+                + "(only when one day was asked), changes: {keepActivityIds, keepDays, fitWishlist, fills} exactly as "
+                + "passed here}; new places are rows with placeId and fromDay 0; fills that do not fit (hour taken, "
+                + "too far, already in the trip) are left out. The card lists these changes and the member ticks "
+                + "which to keep. "
+                + "Tell the asker the card costs creditCost credits. When canPay is false, say the balance is too low "
+                + "and add no proposal.");
         return out;
     }
 

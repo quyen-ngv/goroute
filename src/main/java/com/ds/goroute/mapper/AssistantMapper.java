@@ -78,6 +78,11 @@ public interface AssistantMapper {
                         @Param("failureReason") String failureReason,
                         @Param("createdTripId") UUID createdTripId);
 
+    int updateProposalPayload(@Param("id") UUID id, @Param("payload") String payload);
+
+    int undoProposal(@Param("id") UUID id, @Param("undoneBy") UUID undoneBy,
+                     @Param("undoneAt") LocalDateTime undoneAt);
+
     List<AssistantProposal> findPlanProposalsOfMessages(@Param("messageIds") List<UUID> messageIds);
 
     int attachProposalsToMessage(@Param("turnId") UUID turnId, @Param("messageId") UUID messageId);

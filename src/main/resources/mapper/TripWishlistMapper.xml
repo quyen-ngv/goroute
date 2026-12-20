@@ -1,0 +1,128 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd" >
+<mapper namespace="com.ds.goroute.mapper.TripWishlistMapper">
+
+    <resultMap id="ItemResultMap" type="com.ds.goroute.entity.TripWishlistItem">
+        <id column="id" property="id" javaType="java.util.UUID" jdbcType="OTHER"/>
+        <result column="trip_id" property="tripId" javaType="java.util.UUID" jdbcType="OTHER"/>
+        <result column="backup_for_activity_id" property="backupForActivityId" javaType="java.util.UUID" jdbcType="OTHER"/>
+        <result column="place_id" property="placeId" jdbcType="VARCHAR"/>
+        <result column="place_ref_id" property="placeRefId" javaType="java.util.UUID" jdbcType="OTHER"/>
+        <result column="mapbox_id" property="mapboxId" jdbcType="VARCHAR"/>
+        <result column="name" property="name" jdbcType="VARCHAR"/>
+        <result column="address" property="address" jdbcType="VARCHAR"/>
+        <result column="lat" property="lat" jdbcType="NUMERIC"/>
+        <result column="lng" property="lng" jdbcType="NUMERIC"/>
+        <result column="category" property="category" jdbcType="VARCHAR"/>
+        <result column="photo_url" property="photoUrl" jdbcType="VARCHAR"/>
+        <result column="note" property="note" jdbcType="VARCHAR"/>
+        <result column="added_by" property="addedBy" javaType="java.util.UUID" jdbcType="OTHER"/>
+        <result column="created_at" property="createdAt" jdbcType="TIMESTAMP"/>
+        <result column="updated_at" property="updatedAt" jdbcType="TIMESTAMP"/>
+    </resultMap>
+
+    <!--
+        backup_for_activity_id is read as null once its activity is gone (deleted alone, with its
+        day, or moved to another trip): the item is then a plain wish again, whichever path removed
+        the activity.
+    -->
+    <sql id="ItemColumns">
+        w.id, w.trip_id,
+        CASE WHEN EXISTS (SELECT 1 FROM activities a
+                          WHERE a.id = w.backup_for_activity_id AND a.trip_id = w.trip_id)
+             THEN w.backup_for_activity_id END AS backup_for_activity_id,
+        w.place_id, w.place_ref_id, w.mapbox_id, w.name, w.address, w.lat, w.lng, w.category, w.photo_url,
+        w.note, w.added_by, w.created_at, w.updated_at
+    </sql>
+
+    <select id="selectByTripId" resultMap="ItemResultMap">
+        SELECT <include refid="ItemColumns"/>
+        FROM trip_wishlist_items w
+        WHERE w.trip_id = #{tripId,javaType=java.util.UUID,jdbcType=OTHER} AND w.is_deleted = FALSE
+        ORDER BY w.created_at, w.id
+        LIMIT #{limit}
+    </select>
+
+    <select id="selectById" resultMap="ItemResultMap">
+        SELECT <include refid="ItemColumns"/>
+        FROM trip_wishlist_items w
+        WHERE w.id = #{id,javaType=java.util.UUID,jdbcType=OTHER}
+          AND w.trip_id = #{tripId,javaType=java.util.UUID,jdbcType=OTHER}
+          AND w.is_deleted = FALSE
+    </select>
+
+    <select id="countByTripId" resultType="int">
+        SELECT COUNT(*) FROM trip_wishlist_items
+        WHERE trip_id = #{tripId,javaType=java.util.UUID,jdbcType=OTHER} AND is_deleted = FALSE
+    </select>
+
+    <select id="countBackupsOfActivity" resultType="int">
+        SELECT COUNT(*) FROM trip_wishlist_items
+        WHERE trip_id = #{tripId,javaType=java.util.UUID,jdbcType=OTHER}
+          AND backup_for_activity_id = #{activityId,javaType=java.util.UUID,jdbcType=OTHER}
+          AND is_deleted = FALSE
+    </select>
+
+    <insert id="insert" parameterType="com.ds.goroute.entity.TripWishlistItem">
+        INSERT INTO trip_wishlist_items (id, trip_id, backup_for_activity_id, place_id, place_ref_id, mapbox_id,
+                                         name, address, lat, lng, category, photo_url, note, added_by,
+                                         created_at, updated_at, is_deleted)
+        VALUES (#{id,javaType=java.util.UUID,jdbcType=OTHER}, #{tripId,javaType=java.util.UUID,jdbcType=OTHER},
+                #{backupForActivityId,javaType=java.util.UUID,jdbcType=OTHER}, #{placeId},
+                #{placeRefId,javaType=java.util.UUID,jdbcType=OTHER}, #{mapboxId},
+                #{name}, #{address}, #{lat}, #{lng}, #{category}, #{photoUrl}, #{note},
+                #{addedBy,javaType=java.util.UUID,jdbcType=OTHER}, NOW(), NOW(), FALSE)
+    </insert>
+
+    <!-- Promoting a backup: the item takes over the place the activity had. Every place column is written, nulls included. -->
+    <update id="updatePlaceAndNote" parameterType="com.ds.goroute.entity.TripWishlistItem">
+        UPDATE trip_wishlist_items
+        SET place_id = #{placeId},
+            place_ref_id = #{placeRefId,javaType=java.util.UUID,jdbcType=OTHER},
+            mapbox_id = #{mapboxId},
+            name = #{name},
+            address = #{address},
+            lat = #{lat},
+            lng = #{lng},
+            category = #{category},
+            photo_url = #{photoUrl},
+            note = #{note},
+            updated_at = NOW()
+        WHERE id = #{id,javaType=java.util.UUID,jdbcType=OTHER}
+          AND trip_id = #{tripId,javaType=java.util.UUID,jdbcType=OTHER}
+          AND is_deleted = FALSE
+    </update>
+
+    <update id="updateNote">
+        UPDATE trip_wishlist_items
+        SET note = #{note}, updated_at = NOW()
+        WHERE id = #{id,javaType=java.util.UUID,jdbcType=OTHER}
+          AND trip_id = #{tripId,javaType=java.util.UUID,jdbcType=OTHER}
+          AND is_deleted = FALSE
+    </update>
+
+    <update id="updateBackupFor">
+        UPDATE trip_wishlist_items
+        SET backup_for_activity_id = #{activityId,javaType=java.util.UUID,jdbcType=OTHER}, updated_at = NOW()
+        WHERE id = #{id,javaType=java.util.UUID,jdbcType=OTHER}
+          AND trip_id = #{tripId,javaType=java.util.UUID,jdbcType=OTHER}
+          AND is_deleted = FALSE
+    </update>
+
+    <update id="softDelete">
+        UPDATE trip_wishlist_items
+        SET is_deleted = TRUE, updated_at = NOW()
+        WHERE id = #{id,javaType=java.util.UUID,jdbcType=OTHER}
+          AND trip_id = #{tripId,javaType=java.util.UUID,jdbcType=OTHER}
+          AND is_deleted = FALSE
+    </update>
+
+    <!-- Puts a removed item back on the list (undo of a Pengoo optimisation that scheduled it). -->
+    <update id="restore">
+        UPDATE trip_wishlist_items
+        SET is_deleted = FALSE, updated_at = NOW()
+        WHERE id = #{id,javaType=java.util.UUID,jdbcType=OTHER}
+          AND trip_id = #{tripId,javaType=java.util.UUID,jdbcType=OTHER}
+          AND is_deleted = TRUE
+    </update>
+</mapper>

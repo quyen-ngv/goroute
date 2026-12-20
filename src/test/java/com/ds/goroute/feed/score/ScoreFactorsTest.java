@@ -122,6 +122,22 @@ class ScoreFactorsTest {
     }
 
     @Test
+    void aPostServedBeforeGoesDownOnceMoreForEachTimeEvenWhenNotReportedSeen() {
+        ScoreFactors.Seen seen = new ScoreFactors.Seen();
+        FeedCandidate servedTwice = new FeedCandidate(FeedTestSupport.checkin(UUID.randomUUID(), now));
+        servedTwice.servedTimes(2);
+        FeedCandidate seenAndServed = new FeedCandidate(FeedTestSupport.checkin(UUID.randomUUID(), now));
+        seenAndServed.seen(seen(1, false, now.minusHours(1)));
+        seenAndServed.servedTimes(1);
+        FeedCandidate servedOften = new FeedCandidate(FeedTestSupport.checkin(UUID.randomUUID(), now));
+        servedOften.servedTimes(40);
+
+        assertThat(seen.apply(servedTwice, request())).isCloseTo(0.6 * 0.6, within(1e-9));
+        assertThat(seen.apply(seenAndServed, request())).isCloseTo(0.25 * 0.6, within(1e-9));
+        assertThat(seen.apply(servedOften, request())).as("capped at six times").isCloseTo(Math.pow(0.6, 6), within(1e-9));
+    }
+
+    @Test
     void underAChipSeenPostsOnlyGoDownALittle() {
         ScoreFactors.Seen seen = new ScoreFactors.Seen();
         FeedCandidate opened = new FeedCandidate(FeedTestSupport.checkin(UUID.randomUUID(), now));

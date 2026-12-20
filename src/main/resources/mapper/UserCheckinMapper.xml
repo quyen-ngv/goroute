@@ -432,8 +432,12 @@
                 WHERE t.content_type = 'CHECKIN' AND t.content_id = user_checkins.id
                   AND t.restored_at IS NULL)
         </if>
-        <!-- A history reads by when the person was there, not by when they got round to posting. -->
-        ORDER BY visited_at DESC, created_at DESC, id DESC
+        <!-- A history reads by when the person was there, not by when they got round to posting.
+             The profile overview asks byPosted, so an old visit posted just now still leads it. -->
+        <choose>
+            <when test="byPosted">ORDER BY created_at DESC, id DESC</when>
+            <otherwise>ORDER BY visited_at DESC, created_at DESC, id DESC</otherwise>
+        </choose>
         LIMIT #{limit} OFFSET #{offset}
     </select>
 

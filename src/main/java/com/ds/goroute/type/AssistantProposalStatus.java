@@ -10,5 +10,7 @@ public enum AssistantProposalStatus {
     APPLIED,
     DISMISSED,
     FAILED,
-    STALE
+    STALE,
+    /** An applied OPTIMIZE_PLAN put back as it was (V306). */
+    UNDONE
 }

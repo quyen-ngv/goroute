@@ -8,6 +8,7 @@ import com.ds.goroute.dto.response.PageResponse;
 import com.ds.goroute.dto.response.TemporaryPasswordResponse;
 import com.ds.goroute.entity.User;
 import com.ds.goroute.mapper.AdminMapper;
+import com.ds.goroute.mapper.DailyActiveUserMapper;
 import com.ds.goroute.repository.UserRepository;
 import com.ds.goroute.type.AuthProvider;
 import com.ds.goroute.service.UserAccountService;
@@ -26,6 +27,7 @@ import java.util.*;
 @RequiredArgsConstructor
 public class AdminManagementController {
     private final AdminMapper adminMapper;
+    private final DailyActiveUserMapper dailyActiveUserMapper;
     private final UserRepository users;
     private final PasswordEncoder encoder;
     private final UserAccountService userAccountService;
@@ -63,6 +65,7 @@ public class AdminManagementController {
     public BaseResponse<Map<String, Object>> dashboard() {
         Map<String, Object> result = new LinkedHashMap<>(adminMapper.findDashboardStats());
         result.put("daily", adminMapper.findDashboardDailyStats());
+        result.put("active_users_today", dailyActiveUserMapper.countToday());
         result.put("topPlaces", adminMapper.findTopSelectedPlaces());
         result.put("topCities", adminMapper.findTopDestinations());
         return BaseResponse.ofSucceeded(result);

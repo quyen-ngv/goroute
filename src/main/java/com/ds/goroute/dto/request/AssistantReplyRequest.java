@@ -255,9 +255,9 @@ public class AssistantReplyRequest {
 
     @Data
     public static class ProposalDraft {
-        @Pattern(regexp = "ADD|MOVE|UPDATE_TIME|REMOVE|REPLACE|ADD_DAYS|PREPEND_DAYS|REMOVE_DAYS|SWAP_DAYS|SHIFT_DATES|INSERT_DAYS|MOVE_DAY"
+        @Pattern(regexp = "ADD|MOVE|UPDATE_TIME|REMOVE|REPLACE|ADD_DAYS|PREPEND_DAYS|REMOVE_DAYS|SWAP_DAYS|SHIFT_DATES|INSERT_DAYS|MOVE_DAY|DUPLICATE_DAY"
                 + "|EDIT_TRIP|EDIT_ACTIVITY|NEW_ACTIVITY|ADD_EXPENSE|EDIT_EXPENSE|REMOVE_EXPENSE|ADD_NOTE|ADD_GUEST"
-                + "|NEW_TRIP|PLAN_DAYS")
+                + "|NEW_TRIP|PLAN_DAYS|OPTIMIZE_PLAN")
         private String action;
         /** NEW_TRIP / PLAN_DAYS: the plan. */
         @Valid

@@ -18,6 +18,12 @@ public class AiTripCommitRequest {
     @ModeratedText(contentType = ModeratedContentType.TRIP, visibility = ModerationVisibility.PUBLIC)
     private String tripDescription;
     @NotEmpty @Valid private List<Item> items;
+    /**
+     * The stays the worker actually planned, when it split a destination picked as a whole
+     * country into cities. Saved as the trip's destinations instead of the requested ones, so
+     * the trip's map and weather follow the cities rather than the country's centre point.
+     */
+    @Valid @Size(max = 20) private List<AiTripDestinationRequest> destinations;
 
     @Data
     public static class Item {

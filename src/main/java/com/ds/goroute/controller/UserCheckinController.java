@@ -186,8 +186,11 @@ public class UserCheckinController extends BaseController {
             @PathVariable("userId") UUID targetUserId,
             @RequestParam(defaultValue = "0") @Min(0) int page,
             @RequestParam(defaultValue = "20") @Min(1) @Max(MAX_PAGE_SIZE) int size,
+            // "posted": newest posted first (profile overview); default newest visit first.
+            @RequestParam(required = false) String sort,
             @CurrentUser(required = false) UUID viewerId) {
-        return ResponseEntity.ok(ofSucceeded(checkinService.byUser(viewerId, targetUserId, page, size)));
+        return ResponseEntity.ok(ofSucceeded(checkinService.byUser(
+                viewerId, targetUserId, "posted".equalsIgnoreCase(sort), page, size)));
     }
 
     /** For colouring the profile map: which wards the person has posted from. */

@@ -3,6 +3,8 @@ package com.ds.goroute.service;
 import com.ds.goroute.dto.request.BatchUpdatePlaceImagesRequest;
 import com.ds.goroute.dto.request.ImportPlaceRequest;
 import com.ds.goroute.dto.request.UpdatePlaceRequest;
+import com.ds.goroute.dto.request.SetPlacePromotionRequest;
+import com.ds.goroute.dto.response.PlacePromotionResponse;
 import com.ds.goroute.dto.response.PlaceResponse;
 import com.ds.goroute.dto.response.AdminPlaceResponse;
 import com.ds.goroute.dto.response.AdminPlacePageResponse;
@@ -124,9 +126,22 @@ public interface PlaceService {
      * over {@code period} (rolling back from now), most used first: the same trip and check-in
      * counts that rank Trip Detail's suggestions, counted inside the window only. Places nobody
      * used in the window are left out, so the list can be shorter than {@code size} or empty.
+     * The area's places promoted right now (V302) lead the list, marked {@code promoted}.
      */
     List<PlaceResponse> getTrendingPlaces(BigDecimal latitude, BigDecimal longitude, BigDecimal radiusKm,
                                           List<String> placeGroups, PlaceTrendingPeriod period, int size);
+
+    /** Console: promotes the place in its area's trending list for {@code days} days from now. */
+    PlacePromotionResponse adminSetPromotion(UUID placeId, SetPlacePromotionRequest request);
+
+    /** Console: the place's promotion as it stands now. */
+    PlacePromotionResponse adminGetPromotion(UUID placeId);
+
+    /** Console: ends the place's promotion now. */
+    PlacePromotionResponse adminClearPromotion(UUID placeId);
+
+    /** Console: the places promoted right now, highest priority first (at most 200). */
+    List<PlacePromotionResponse> adminListPromotions();
 
     /**
      * Copies of {@code places} with {@code distance} measured from this exact point, order kept.

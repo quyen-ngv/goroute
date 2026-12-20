@@ -51,6 +51,9 @@ public class AssistantAccessService {
     public AssistantMeResponse me(UUID userId) {
         return AssistantMeResponse.builder()
                 .available(isAvailable(userId))
+                .optimizerAvailable(isAvailable(userId)
+                        && (businessConfig.getBoolean(BusinessConfigKey.TRIP_OPTIMIZER_ENABLED)
+                        || betaAccess.isBetaUser(userId)))
                 .tier(tier(userId))
                 .botUserId(AssistantIdentity.BOT_USER_ID)
                 .name(AssistantIdentity.NAME)

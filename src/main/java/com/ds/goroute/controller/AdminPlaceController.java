@@ -4,6 +4,8 @@ import com.ds.goroute.dto.request.TriggerPlaceReviewRefreshRequest;
 import com.ds.goroute.dto.request.ImportPlaceRequest;
 import com.ds.goroute.dto.request.PlaceTranslationBatchRequest;
 import com.ds.goroute.dto.request.UpdatePlaceRequest;
+import com.ds.goroute.dto.request.SetPlacePromotionRequest;
+import com.ds.goroute.dto.response.PlacePromotionResponse;
 import com.ds.goroute.dto.response.AdminPlaceResponse;
 import com.ds.goroute.dto.BaseResponse;
 import com.ds.goroute.dto.response.PlaceTranslationBatchResponse;
@@ -93,6 +95,34 @@ public class AdminPlaceController extends BaseController {
     @PreAuthorize("@adminAuthorization.can(authentication,'places','get')")
     public ResponseEntity getPlace(@PathVariable UUID placeId) {
         return ResponseEntity.ok(ofSucceeded(placeService.getAdminPlaceById(placeId)));
+    }
+
+    /** Places promoted right now in their area's trending list (V302), highest priority first. */
+    @GetMapping("/promotions")
+    @PreAuthorize("@adminAuthorization.can(authentication,'places','get')")
+    public ResponseEntity<BaseResponse<List<PlacePromotionResponse>>> listPromotions() {
+        return ResponseEntity.ok(ofSucceeded(placeService.adminListPromotions()));
+    }
+
+    /** The place's promotion as it stands now; {@code promoted = false} when it has none or it ended. */
+    @GetMapping("/{placeId}/promotion")
+    @PreAuthorize("@adminAuthorization.can(authentication,'places','get')")
+    public ResponseEntity<BaseResponse<PlacePromotionResponse>> getPromotion(@PathVariable UUID placeId) {
+        return ResponseEntity.ok(ofSucceeded(placeService.adminGetPromotion(placeId)));
+    }
+
+    /** Puts the place at the top of its area's trending list for {@code days} days from now. */
+    @PutMapping("/{placeId}/promotion")
+    @PreAuthorize("@adminAuthorization.can(authentication,'places','update')")
+    public ResponseEntity<BaseResponse<PlacePromotionResponse>> setPromotion(
+            @PathVariable UUID placeId, @Valid @RequestBody SetPlacePromotionRequest request) {
+        return ResponseEntity.ok(ofSucceeded(placeService.adminSetPromotion(placeId, request)));
+    }
+
+    @DeleteMapping("/{placeId}/promotion")
+    @PreAuthorize("@adminAuthorization.can(authentication,'places','update')")
+    public ResponseEntity<BaseResponse<PlacePromotionResponse>> clearPromotion(@PathVariable UUID placeId) {
+        return ResponseEntity.ok(ofSucceeded(placeService.adminClearPromotion(placeId)));
     }
 
     @PutMapping("/{placeId}")

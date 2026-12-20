@@ -132,6 +132,9 @@ public interface UserCheckinService {
 
     List<UserCheckinResponse> byUser(UUID viewerId, UUID userId, int page, int size);
 
+    /** {@code byPosted}: newest posted first (the profile overview) instead of newest visit first. */
+    List<UserCheckinResponse> byUser(UUID viewerId, UUID userId, boolean byPosted, int page, int size);
+
     /** {@code viewerId} (null for guests) only decides {@code hasSaved}. */
     List<UserCheckinResponse> byPlace(UUID viewerId, UUID placeId, int page, int size);
 

@@ -23,4 +23,7 @@ public interface SavedPlaceService {
 
     /** Marks a place as been there, or takes the mark off. */
     void setVisited(UUID userId, String placeId, boolean visited);
+
+    /** Writes the user's own note on a saved place; blank or null takes it off. */
+    void setNote(UUID userId, String placeId, String note);
 }

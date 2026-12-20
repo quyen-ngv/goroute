@@ -4,52 +4,51 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-    <meta name="theme-color" content="#F5F0EB">
+    <meta name="theme-color" content="#F5F5F9">
     <meta name="agd-partner-manual-verification" />
     <title>Shared Trip - OnDetour</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600;9..144,700&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Lexend:wght@400;500;600;700&display=swap" rel="stylesheet">
     <style>
+        /* Same vocabulary as the app: flat grey page, white surfaces, hairlines,
+           Lexend. */
         :root {
-            --pink: #F4538A;
-            --pink-dark: #D63D72;
-            --pink-pale: #F9C3D6;
-            --pink-mist: #FDEBF1;
-            --cream: #F5F0EB;
-            --cream-deep: #ECE1D2;
-            --paper: #FFFFFF;
-            --ink: #2B2420;
-            --ink-soft: #7A6E62;
-            --ink-faint: #B2A798;
-            --line: #E7DCCC;
-            --shadow-sm: 0 2px 10px rgba(43, 32, 20, .07);
-            --shadow-md: 0 10px 28px rgba(43, 32, 20, .10);
-            --radius-s: 10px;
-            --radius-m: 18px;
-            --radius-l: 26px;
+            --bg: #F5F5F9;
+            --tint: #F7F7FA;
+            --surface: #FFFFFF;
+            --ink: #1A1917;
+            --ink-soft: #6B6A65;
+            --ink-faint: #A3A29D;
+            --line: #E9E8EC;
+            --shadow-sm: 0 1px 2px rgba(26, 25, 23, .05);
+            --shadow-md: 0 8px 24px rgba(26, 25, 23, .08);
+            --radius-s: 8px;
+            --radius-m: 12px;
+            --radius-l: 16px;
             --radius-pill: 999px;
-            --font-display: 'Fraunces', Georgia, serif;
-            --font-body: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+            --topbar-h: 52px;
+            --sheetbar-h: 48px;
+            --font: 'Lexend', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
         }
 
         * , *::before, *::after { box-sizing: border-box; }
         html { -webkit-text-size-adjust: 100%; }
         body {
             margin: 0;
-            background: var(--cream);
+            background: var(--bg);
             color: var(--ink);
-            font-family: var(--font-body);
-            font-size: 15px;
+            font-family: var(--font);
+            font-size: 14px;
             line-height: 1.5;
             -webkit-font-smoothing: antialiased;
         }
         img { max-width: 100%; display: block; }
         button { font: inherit; border: none; background: none; cursor: pointer; color: inherit; padding: 0; }
         a { color: inherit; text-decoration: none; }
-        h1, h2, h3 { margin: 0; font-family: var(--font-display); }
+        h1, h2, h3 { margin: 0; font-family: var(--font); }
         p { margin: 0; }
-        :focus-visible { outline: 2px solid var(--pink); outline-offset: 2px; }
+        :focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
 
         /* ---------- category palette ---------- */
         .cat-food { background: #FBE0D0; color: #A85423; }
@@ -59,7 +58,8 @@
         .cat-nature { background: #DFF0D5; color: #3C7A34; }
         .cat-stay { background: #DEE2FA; color: #4048B0; }
         .cat-transport { background: #FBE7BE; color: #97690F; }
-        .cat-default { background: var(--pink-mist); color: var(--pink-dark); }
+        .cat-spiritual { background: #F6E3EC; color: #A0396B; }
+        .cat-default { background: #ECEBEF; color: var(--ink-soft); }
 
         /* ---------- loading / error ---------- */
         .loading-screen, .error-screen {
@@ -67,313 +67,280 @@
             justify-content: center; gap: 16px; padding: 24px; text-align: center;
         }
         .loading-spinner {
-            width: 34px; height: 34px; border-radius: 50%;
-            border: 3px solid var(--pink-mist); border-top-color: var(--pink);
+            width: 30px; height: 30px; border-radius: 50%;
+            border: 3px solid var(--line); border-top-color: var(--ink);
             animation: spin .8s linear infinite;
         }
         @keyframes spin { to { transform: rotate(360deg); } }
         .loading-screen p, .error-screen p { color: var(--ink-soft); font-size: 14px; }
-        .error-screen h2 { font-size: 21px; }
+        .error-screen h2 { font-size: 20px; font-weight: 700; }
         .error-screen p { max-width: 280px; }
 
-        /* ---------- hero ---------- */
-        .hero {
-            position: relative; min-height: 42vh; max-height: 480px;
-            display: flex; align-items: flex-end; overflow: hidden; background: var(--ink);
+        /* ---------- top bar ---------- */
+        .topbar {
+            position: sticky; top: 0; z-index: 40; height: var(--topbar-h);
+            background: var(--surface); border-bottom: 1px solid var(--line);
         }
-        .hero-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
-        .hero-img--placeholder { background: linear-gradient(135deg, var(--pink) 0%, #F2916C 100%); }
-        .hero-scrim {
-            position: absolute; inset: 0;
-            background: linear-gradient(180deg, rgba(20,14,10,0) 25%, rgba(20,14,10,.72) 100%);
+        .topbar-inner {
+            max-width: 1120px; height: 100%; margin: 0 auto; padding: 0 16px;
+            display: flex; align-items: center; gap: 12px;
         }
-        .hero-brand {
-            position: absolute; top: max(16px, env(safe-area-inset-top)); right: 16px;
-            display: inline-flex; align-items: center; gap: 6px;
-            padding: 7px 14px 7px 10px; border-radius: var(--radius-pill);
-            background: rgba(255,255,255,.22); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
-            color: #fff; font-weight: 700; font-size: 13px; letter-spacing: .2px;
+        .topbar-back {
+            display: inline-flex; align-items: center; gap: 4px; height: 34px; padding: 0 12px 0 8px;
+            border-radius: var(--radius-pill); border: 1px solid var(--line); background: var(--surface);
+            font-size: 13px; font-weight: 500; white-space: nowrap;
         }
-        .hero-content { position: relative; padding: 18px 18px 22px; color: #fff; width: 100%; }
-        .hero-title {
-            font-size: clamp(25px, 7vw, 36px); font-weight: 600; line-height: 1.14;
-            text-shadow: 0 2px 14px rgba(0,0,0,.28);
-        }
-        .hero-dates {
-            display: inline-flex; align-items: center; gap: 6px; margin-top: 10px;
-            padding: 6px 13px; border-radius: var(--radius-pill);
-            background: rgba(255,255,255,.18); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px);
-            font-size: 12.5px; font-weight: 500;
-        }
+        .topbar-back:hover { background: var(--tint); }
+        .brand { display: inline-flex; align-items: center; gap: 6px; font-size: 15px; font-weight: 700; }
+        .brand-logo { width: 24px; height: 24px; border-radius: 7px; }
+        .topbar-spacer { flex: 1; }
+        .topbar .app-store-btn { display: none; }
 
-        /* ---------- sticky day nav ---------- */
-        .day-tabs-bar {
-            position: sticky; top: 0; z-index: 30;
-            background: rgba(245,240,235,.9); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px);
-            border-bottom: 1px solid transparent; transition: border-color .25s, box-shadow .25s;
+        /* ---------- trip head ---------- */
+        .page-shell { max-width: 1120px; margin: 0 auto; padding: 0 16px 8px; }
+        .trip-head { display: grid; grid-template-columns: 1fr; gap: 14px; padding: 16px 0 14px; }
+        .trip-cover {
+            width: 100%; aspect-ratio: 16 / 9; max-height: 220px; border-radius: var(--radius-m);
+            overflow: hidden; background: var(--line);
         }
-        .day-tabs-bar.is-stuck { border-color: var(--line); box-shadow: 0 6px 18px rgba(43,32,20,.06); }
-        .day-tabs-scroll {
-            max-width: 680px; margin: 0 auto;
-            display: flex; gap: 8px; padding: 12px 16px;
-            overflow-x: auto; scrollbar-width: none; scroll-snap-type: x proximity;
-            -webkit-overflow-scrolling: touch;
+        .trip-cover img { width: 100%; height: 100%; object-fit: cover; }
+        .trip-info { min-width: 0; display: flex; flex-direction: column; justify-content: center; }
+        .trip-title { font-size: 22px; font-weight: 700; line-height: 1.25; word-break: break-word; }
+        .trip-meta {
+            display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin-top: 6px;
+            font-size: 13px; color: var(--ink-soft);
         }
-        .day-tabs-scroll::-webkit-scrollbar { display: none; }
-        .day-tab {
-            scroll-snap-align: start; flex: 0 0 auto;
-            display: flex; flex-direction: column; align-items: center; gap: 1px;
-            padding: 7px 16px; border-radius: var(--radius-pill);
-            background: var(--paper); border: 1px solid var(--line); min-width: 62px;
-            transition: background .18s, border-color .18s, color .18s, transform .12s;
-        }
-        .day-tab-num { font-size: 12.5px; font-weight: 700; }
-        .day-tab-date { font-size: 10.5px; color: var(--ink-soft); }
-        .day-tab--active { background: var(--pink); border-color: var(--pink); color: #fff; box-shadow: var(--shadow-sm); }
-        .day-tab--active .day-tab-date { color: rgba(255,255,255,.85); }
-        .day-tab:active { transform: scale(.95); }
+        .trip-meta .sep { color: var(--ink-faint); }
+        .trip-owner { display: inline-flex; align-items: center; gap: 6px; color: var(--ink); font-weight: 500; }
+        .trip-owner img { width: 20px; height: 20px; border-radius: 50%; object-fit: cover; }
+        .trip-desc { margin-top: 8px; font-size: 14px; color: var(--ink); line-height: 1.55; max-width: 720px; }
 
-        /* ---------- shell ---------- */
-        .page-shell { max-width: 680px; margin: 0 auto; }
+        /* ---------- summary figures ---------- */
+        .summary {
+            display: grid; grid-template-columns: repeat(2, 1fr);
+            background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-m);
+            overflow: hidden;
+        }
+        .summary-cell { padding: 10px 14px; border-top: 1px solid var(--line); border-left: 1px solid var(--line); margin: -1px 0 0 -1px; }
+        .summary-cell--wide { grid-column: 1 / -1; }
+        .summary-label {
+            display: block; font-size: 11px; font-weight: 500; letter-spacing: .04em;
+            text-transform: uppercase; color: var(--ink-faint);
+        }
+        .summary-value { display: block; margin-top: 2px; font-size: 16px; font-weight: 600; font-variant-numeric: tabular-nums; }
 
-        /* ---------- stats strip ---------- */
-        .stats-strip {
-            display: flex; gap: 10px; padding: 18px 16px 2px; overflow-x: auto; scrollbar-width: none;
-            -webkit-overflow-scrolling: touch;
+        /* ---------- flat sections (recorded route, trip expenses, notes) ---------- */
+        .section-block {
+            margin-top: 14px; padding: 14px; background: var(--surface);
+            border: 1px solid var(--line); border-radius: var(--radius-m);
         }
-        .stats-strip::-webkit-scrollbar { display: none; }
-        .stat-chip {
-            flex: 0 0 auto; display: flex; align-items: center; gap: 10px;
-            background: var(--paper); border: 1px solid var(--line); border-radius: var(--radius-m);
-            padding: 10px 15px; box-shadow: var(--shadow-sm);
-        }
-        .stat-chip-icon {
-            width: 34px; height: 34px; border-radius: 50%; background: var(--pink-mist);
-            display: flex; align-items: center; justify-content: center; font-size: 16px; flex-shrink: 0;
-        }
-        .stat-chip-value { font-size: 14px; font-weight: 700; line-height: 1.2; white-space: nowrap; }
-        .stat-chip-label { font-size: 11px; color: var(--ink-soft); }
-
-        /* ---------- about ---------- */
-        .about-card {
-            margin: 18px 16px 0; padding: 18px; background: var(--paper);
-            border-radius: var(--radius-m); box-shadow: var(--shadow-sm);
-        }
-        .card-eyebrow {
-            font-size: 11px; letter-spacing: .07em; text-transform: uppercase;
-            color: var(--ink-soft); margin-bottom: 8px; font-weight: 700;
-        }
-        .about-card p { font-size: 14.5px; color: var(--ink); line-height: 1.6; }
-
-        /* ---------- recorded route (travel tracker, public) ---------- */
-        .track-map { display: block; width: 100%; height: auto; border-radius: var(--radius-m); background: #f4f1ea; }
+        .section-title { font-size: 14px; font-weight: 700; margin-bottom: 10px; }
+        .track-map { display: block; width: 100%; height: auto; border-radius: var(--radius-s); background: var(--tint); }
         .track-legend { display: flex; flex-wrap: wrap; gap: 8px 14px; margin-top: 10px; font-size: 13px; color: var(--ink); }
         .track-legend-item { display: inline-flex; align-items: center; gap: 6px; }
         .track-legend-dot { width: 10px; height: 10px; border-radius: 50%; flex: 0 0 auto; }
 
-        /* ---------- reveal on scroll ---------- */
-        .reveal { opacity: 0; transform: translateY(10px); transition: opacity .5s ease-out, transform .5s ease-out; }
+        /* ---------- reveal on scroll (trip list) ---------- */
+        .reveal { opacity: 0; transform: translateY(8px); transition: opacity .4s ease-out, transform .4s ease-out; }
         .reveal.is-visible { opacity: 1; transform: none; }
 
-        /* ---------- route / timeline ---------- */
-        .route { position: relative; padding: 26px 16px 4px; }
-        .route::before {
-            content: ''; position: absolute; left: 40px; top: 40px; bottom: 20px; width: 2px;
-            background: repeating-linear-gradient(to bottom, var(--pink-pale) 0 6px, transparent 6px 13px);
+        /* ---------- sheet bar: day tabs + sheet actions ---------- */
+        .sheet-bar {
+            position: sticky; top: var(--topbar-h); z-index: 30; margin-top: 14px;
+            background: var(--bg); border-bottom: 1px solid var(--line);
+            display: flex; align-items: stretch; gap: 8px; height: var(--sheetbar-h);
         }
-        .day-block:not(:first-child) { margin-top: 8px; }
-        .route-day-marker {
-            display: grid; grid-template-columns: 50px 1fr; column-gap: 12px; align-items: center;
-            margin: 30px 0 16px; position: relative; z-index: 1;
+        .day-tabs-scroll {
+            flex: 1; min-width: 0; display: flex; gap: 18px; overflow-x: auto; scrollbar-width: none;
+            -webkit-overflow-scrolling: touch;
         }
-        .day-block:first-child .route-day-marker { margin-top: 0; }
-        .route-day-dot {
-            width: 40px; height: 40px; border-radius: 50%; background: var(--pink); color: #fff;
-            display: flex; align-items: center; justify-content: center;
-            font-family: var(--font-display); font-weight: 600; font-size: 16px;
-            box-shadow: 0 6px 14px rgba(244,83,138,.35);
+        .day-tabs-scroll::-webkit-scrollbar { display: none; }
+        .day-tab {
+            flex: 0 0 auto; display: inline-flex; align-items: center; gap: 6px; padding: 0 1px;
+            border-bottom: 2px solid transparent; margin-bottom: -1px;
+            font-size: 14px; font-weight: 500; color: var(--ink-soft); white-space: nowrap;
+            transition: color .18s, border-color .18s;
         }
-        .route-day-label {
-            display: block; font-size: 10.5px; font-weight: 700; letter-spacing: .07em;
-            text-transform: uppercase; color: var(--pink-dark); margin-bottom: 2px;
+        .day-tab-date { font-size: 12px; color: var(--ink-faint); }
+        .day-tab--active { color: var(--ink); font-weight: 700; border-bottom-color: var(--ink); }
+        .day-tab--active .day-tab-date { color: var(--ink-soft); }
+        .sheet-actions { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+        .chip-btn {
+            display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 12px;
+            border-radius: var(--radius-pill); border: 1px solid var(--line); background: var(--surface);
+            font-size: 13px; font-weight: 500; white-space: nowrap;
         }
-        .route-day-date { font-size: 18px; font-weight: 600; color: var(--ink); }
-        .route-day-count { font-size: 12px; color: var(--ink-soft); font-weight: 400; margin-left: 6px; }
+        .chip-btn:hover { background: var(--tint); }
+        .chip-btn-label { display: none; }
 
-        .route-row { display: grid; grid-template-columns: 50px 1fr; column-gap: 12px; margin-bottom: 14px; position: relative; z-index: 1; }
-        .route-marker { display: flex; flex-direction: column; align-items: center; gap: 4px; padding-top: 16px; }
-        .route-time { font-size: 10.5px; font-weight: 700; color: var(--ink-soft); white-space: nowrap; }
-        .route-time-end { font-size: 9px; font-weight: 500; color: var(--ink-faint); white-space: nowrap; margin-top: -3px; }
-        .route-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--pink); box-shadow: 0 0 0 4px var(--cream); flex-shrink: 0; }
-        .route-dot--empty { background: var(--ink-faint); }
-
-        .day-empty {
-            background: var(--paper); border: 1px dashed var(--line); border-radius: var(--radius-m);
-            padding: 18px; color: var(--ink-faint); font-size: 13px; font-style: italic; display: flex; align-items: center;
+        /* ---------- the sheet (itinerary as a table) ---------- */
+        .sheet {
+            background: var(--surface); border: 1px solid var(--line); border-top: none;
+            border-radius: 0 0 var(--radius-m) var(--radius-m); overflow: clip;
         }
+        .sheet table { width: 100%; border-collapse: collapse; }
+        .sheet thead { display: none; }
+        .sheet tbody, .sheet tfoot { display: block; }
 
-        /* ---------- activity card ---------- */
-        .activity-card { background: var(--paper); border-radius: var(--radius-m); overflow: hidden; box-shadow: var(--shadow-sm); }
-        .activity-media { position: relative; margin: 10px -12px 0; }
-        .activity-body { padding: 12px; }
-        .activity-head { display: grid; grid-template-columns: 34px minmax(0, 1fr); align-items: flex-start; gap: 10px; }
-        .activity-icon {
-            width: 34px; height: 34px; border-radius: 50%; display: flex; align-items: center;
-            justify-content: center; font-size: 16px; flex-shrink: 0;
+        .day-row {
+            display: flex; align-items: baseline; justify-content: space-between; gap: 12px;
+            padding: 10px 12px; background: var(--tint); border-top: 1px solid var(--line);
         }
-        .activity-head-text { flex: 1; min-width: 0; }
-        .activity-title { font-size: 16.5px; font-weight: 600; line-height: 1.32; color: var(--ink); word-break: break-word; }
-        .activity-category { font-size: 12px; color: var(--ink-soft); }
-        .activity-desc {
+        .sheet tbody:first-of-type .day-row { border-top: none; }
+        .day-row td { display: block; padding: 0; }
+        .day-row .c-fill { display: none; }
+        .day-label { font-size: 11px; font-weight: 600; letter-spacing: .05em; text-transform: uppercase; color: var(--ink-soft); margin-right: 8px; }
+        .day-date { font-size: 14px; font-weight: 700; }
+        .day-count { font-size: 12px; color: var(--ink-faint); margin-left: 8px; }
+        .day-total { font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+        .stop-row {
+            display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; column-gap: 10px; row-gap: 3px;
+            grid-template-areas: "time name cost" "time addr act" "time photos photos";
+            padding: 10px 12px; border-top: 1px solid var(--line);
+        }
+        .stop-row td { display: block; padding: 0; min-width: 0; }
+        .stop-row td:empty { display: none; }
+        .stop-row--toggle { cursor: pointer; }
+        .stop-row--toggle:hover { background: #FBFBFD; }
+        .stop-row .c-num, .stop-row .c-cat { display: none; }
+        .c-time { grid-area: time; font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+        .c-time-end { display: block; font-size: 11px; font-weight: 400; color: var(--ink-faint); }
+        .c-name { grid-area: name; }
+        .stop-name { font-size: 14px; font-weight: 600; line-height: 1.35; word-break: break-word; }
+        .stop-cat-inline { display: block; margin-top: 3px; }
+        .stop-desc {
             display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
-            font-size: 13px; color: var(--ink-soft); line-height: 1.48; margin-top: 8px;
+            margin-top: 3px; font-size: 12.5px; color: var(--ink-soft); line-height: 1.45;
         }
-        .activity-address {
-            display: flex; align-items: center; gap: 5px; min-width: 0; margin-top: 8px;
-            font-size: 12px; color: var(--ink-soft);
+        .cat-pill {
+            display: inline-block; padding: 2px 8px; border-radius: var(--radius-pill);
+            font-size: 11px; font-weight: 500; white-space: nowrap;
         }
-        .activity-address svg { flex-shrink: 0; color: var(--pink); }
-        .activity-address span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-        .activity-compact-row { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; margin-top: 10px; }
-        .activity-actions { display: inline-flex; align-items: center; gap: 7px; margin-left: auto; }
-        .maps-btn {
-            display: inline-flex; align-items: center; gap: 4px; padding: 5px 9px;
-            border-radius: var(--radius-pill); border: 1px solid var(--pink-pale); color: var(--pink-dark);
-            font-size: 11.5px; font-weight: 700; white-space: nowrap;
+        .c-addr { grid-area: addr; }
+        .addr-link {
+            display: inline-flex; align-items: flex-start; gap: 4px; max-width: 100%;
+            font-size: 12.5px; color: var(--ink-soft); text-align: left; line-height: 1.4;
         }
-        .maps-btn:active { background: var(--pink-mist); }
-        .activity-expand-btn {
-            width: 30px; height: 30px; border-radius: 50%; border: 1px solid var(--line);
-            display: flex; align-items: center; justify-content: center; color: var(--ink-soft);
-            background: var(--paper); transition: transform .18s, background .18s, color .18s;
+        .addr-link svg { flex-shrink: 0; margin-top: 2px; color: var(--ink-faint); }
+        .addr-link span { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+        .addr-link:hover span { color: var(--ink); text-decoration: underline; }
+        .c-photos { grid-area: photos; }
+        td.c-photos { padding-top: 4px; }
+        .thumbs { display: flex; gap: 4px; }
+        .thumb {
+            position: relative; width: 36px; height: 36px; border-radius: 6px; overflow: hidden;
+            background: var(--tint); flex: 0 0 auto;
         }
-        .activity-card.is-expanded .activity-expand-btn { transform: rotate(180deg); color: var(--pink-dark); background: var(--pink-mist); }
-        .activity-thumbs { display: flex; gap: 5px; min-width: 0; }
-        .activity-thumb {
-            position: relative; width: 42px; height: 42px; border-radius: 8px; overflow: hidden;
-            border: 1px solid var(--line); background: var(--cream); flex: 0 0 auto;
-        }
-        .activity-thumb img { width: 100%; height: 100%; object-fit: cover; }
-        .activity-thumb-more {
+        .thumb img { width: 100%; height: 100%; object-fit: cover; }
+        .thumb-more {
             position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
-            background: rgba(20,15,12,.52); color: #fff; font-size: 11px; font-weight: 800;
+            background: rgba(26, 25, 23, .55); color: #fff; font-size: 11px; font-weight: 600;
         }
-        .activity-cost-chip {
-            display: inline-flex; align-items: center; gap: 5px; min-height: 28px; padding: 5px 9px;
-            border-radius: var(--radius-pill); background: var(--cream); color: var(--ink);
-            font-size: 11.5px; font-weight: 800; font-variant-numeric: tabular-nums; white-space: nowrap;
+        .c-cost { grid-area: cost; font-size: 13.5px; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; text-align: right; }
+        .c-act { grid-area: act; justify-self: end; }
+        .expand-btn {
+            width: 26px; height: 26px; border-radius: 50%; display: flex; align-items: center; justify-content: center;
+            color: var(--ink-faint); transition: transform .18s, color .18s, background .18s;
         }
-        .activity-more { margin-top: 11px; padding-top: 10px; border-top: 1px dashed var(--line); }
-        .activity-more[hidden] { display: none; }
+        .stop-row.is-open .expand-btn { transform: rotate(180deg); color: var(--ink); background: var(--tint); }
 
-        /* ---------- media / carousel ---------- */
-        .media-single { position: relative; height: 200px; width: 100%; }
-        .media-single img { width: 100%; height: 100%; object-fit: cover; }
-        .media-zoom {
-            position: absolute; top: 12px; right: 12px; width: 28px; height: 28px; border-radius: 50%;
-            background: rgba(20,15,12,.45); -webkit-backdrop-filter: blur(4px); backdrop-filter: blur(4px);
-            display: flex; align-items: center; justify-content: center; color: #fff; z-index: 5;
+        .detail-row[hidden] { display: none; }
+        .detail-row { display: block; }
+        .detail-row td { display: block; padding: 2px 12px 14px 66px; }
+        .detail-text { font-size: 13px; color: var(--ink); line-height: 1.55; max-width: 720px; }
+        .detail-block { margin-top: 12px; max-width: 720px; }
+        .detail-block:first-child { margin-top: 0; }
+        .detail-head {
+            font-size: 11px; font-weight: 600; letter-spacing: .05em; text-transform: uppercase;
+            color: var(--ink-faint); margin-bottom: 6px;
         }
-        .carousel { position: relative; height: 200px; overflow: hidden; touch-action: pan-y; }
-        .carousel-track { display: flex; height: 100%; transition: transform .35s cubic-bezier(.4,0,.2,1); }
-        .carousel-slide { flex: 0 0 100%; height: 100%; position: relative; }
-        .carousel-slide img { width: 100%; height: 100%; object-fit: cover; -webkit-user-drag: none; user-select: none; }
-        .carousel-nav {
-            position: absolute; top: 50%; transform: translateY(-50%); width: 30px; height: 30px; border-radius: 50%;
-            background: rgba(20,15,12,.4); -webkit-backdrop-filter: blur(4px); backdrop-filter: blur(4px);
-            color: #fff; display: flex; align-items: center; justify-content: center; z-index: 6;
-        }
-        .carousel-nav--prev { left: 10px; }
-        .carousel-nav--next { right: 10px; }
-        .carousel-dots { position: absolute; bottom: 10px; left: 0; right: 0; display: flex; justify-content: center; gap: 5px; z-index: 6; }
-        .carousel-dot { width: 5px; height: 5px; border-radius: 50%; background: rgba(255,255,255,.5); transition: background .2s, width .2s; }
-        .carousel-dot--active { background: #fff; width: 14px; border-radius: 3px; }
-        .carousel-counter {
-            position: absolute; bottom: 10px; right: 12px; background: rgba(20,15,12,.5); color: #fff;
-            font-size: 10.5px; font-weight: 700; padding: 3px 9px; border-radius: var(--radius-pill); z-index: 6;
-        }
+        .photo-grid { display: flex; flex-wrap: wrap; gap: 6px; }
+        .photo-grid .thumb { width: 84px; height: 84px; border-radius: var(--radius-s); }
 
-        /* ---------- expenses / notes ---------- */
-        .sub-section { margin-top: 14px; padding-top: 12px; border-top: 1px dashed var(--line); }
-        .sub-section-head {
-            display: flex; align-items: center; gap: 6px; font-size: 10.5px; font-weight: 700;
-            letter-spacing: .07em; text-transform: uppercase; color: var(--ink-faint); margin-bottom: 8px;
+        .empty-row { display: block; padding: 12px; border-top: 1px solid var(--line); }
+        .empty-row td { display: block; padding: 0; font-size: 13px; color: var(--ink-faint); }
+
+        .total-row {
+            display: flex; align-items: baseline; justify-content: space-between; gap: 12px;
+            padding: 12px; border-top: 2px solid var(--ink);
         }
-        .expense-row-wrap + .expense-row-wrap { border-top: 1px solid var(--cream-deep); }
-        .expense-row { display: flex; align-items: center; gap: 9px; padding: 7px 0; font-size: 13px; }
-        .expense-icon {
-            width: 22px; height: 22px; border-radius: 50%; background: var(--pink-mist); color: var(--pink-dark);
-            display: flex; align-items: center; justify-content: center; flex-shrink: 0;
-        }
-        .expense-label { flex: 1; color: var(--ink); min-width: 0; }
-        .expense-split {
-            font-size: 10.5px; font-weight: 600; color: var(--ink-soft); background: var(--cream-deep);
-            padding: 2px 8px; border-radius: var(--radius-pill); white-space: nowrap; flex-shrink: 0;
-        }
-        .expense-amount { font-weight: 700; color: var(--ink); font-variant-numeric: tabular-nums; white-space: nowrap; }
-        .expense-images { display: flex; gap: 6px; padding: 2px 0 9px 31px; overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+        .total-row td { display: block; padding: 0; }
+        .total-row .c-fill { display: none; }
+        .total-label { font-size: 14px; font-weight: 700; }
+        .total-note { display: block; font-size: 12px; font-weight: 400; color: var(--ink-faint); }
+        .total-value { font-size: 16px; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+        /* ---------- expense lines / notes ---------- */
+        .expense-row-wrap + .expense-row-wrap { border-top: 1px solid var(--line); }
+        .expense-row { display: flex; align-items: baseline; gap: 10px; padding: 6px 0; font-size: 13px; }
+        .expense-label { flex: 1; min-width: 0; }
+        .expense-split { font-size: 11.5px; color: var(--ink-faint); white-space: nowrap; flex-shrink: 0; }
+        .expense-amount { font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+        .expense-images { display: flex; gap: 6px; padding: 0 0 8px; overflow-x: auto; scrollbar-width: none; }
         .expense-images::-webkit-scrollbar { display: none; }
-        .expense-thumb { flex: 0 0 auto; width: 52px; height: 52px; border-radius: 10px; overflow: hidden; border: 1px solid var(--line); }
-        .expense-thumb img { width: 100%; height: 100%; object-fit: cover; }
-        .note-row { font-size: 13px; color: var(--ink-soft); padding: 8px 11px; background: var(--cream); border-radius: var(--radius-s); margin-bottom: 6px; line-height: 1.55; }
+        .expense-images .thumb { width: 48px; height: 48px; }
+        .note-row {
+            font-size: 13px; color: var(--ink); padding: 8px 10px; background: var(--tint);
+            border-radius: var(--radius-s); margin-bottom: 6px; line-height: 1.5;
+        }
         .note-row:last-child { margin-bottom: 0; }
 
-        /* ---------- trip extras ---------- */
-        .extra-card { margin: 20px 16px 0; padding: 18px; background: var(--paper); border-radius: var(--radius-m); box-shadow: var(--shadow-sm); }
-        .extra-card .sub-section { border-top: none; padding-top: 0; margin-top: 0; }
+        /* ---------- memory captions ---------- */
+        .memory-list { display: grid; gap: 6px; margin-top: 8px; }
+        .memory-note { display: flex; gap: 9px; padding: 8px 10px; border-radius: var(--radius-s); background: var(--tint); }
+        .memory-note-thumb { width: 40px; height: 40px; border-radius: 6px; object-fit: cover; flex-shrink: 0; }
+        .memory-note-body { min-width: 0; flex: 1; }
+        .memory-note-caption { font-size: 13px; color: var(--ink); line-height: 1.45; }
+        .memory-note-desc { margin-top: 2px; font-size: 12.5px; color: var(--ink-soft); line-height: 1.45; }
+        .memory-note-by { margin-top: 3px; font-size: 11.5px; color: var(--ink-faint); }
 
-        /* ---------- app download banner ---------- */
+        /* ---------- app download ---------- */
         .app-banner {
-            position: relative; margin: 28px 16px 0; padding: 26px 20px; border-radius: var(--radius-l);
-            background: linear-gradient(135deg, #2B2420 0%, #3d281f 55%, #5c2a3a 100%); color: #fff; overflow: hidden;
+            margin-top: 20px; padding: 16px; border-radius: var(--radius-m);
+            background: var(--surface); border: 1px solid var(--line);
+            display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px;
         }
-        .app-banner::before {
-            content: ''; position: absolute; width: 220px; height: 220px;
-            background: radial-gradient(circle, rgba(244,83,138,.45), transparent 70%); top: -80px; right: -60px;
-        }
-        .app-banner-badge {
-            position: relative; display: inline-block; font-size: 11px; font-weight: 700; letter-spacing: .06em;
-            text-transform: uppercase; color: var(--pink-pale); margin-bottom: 10px;
-        }
-        .app-banner h3 { position: relative; font-size: 20px; font-weight: 600; line-height: 1.32; margin-bottom: 8px; }
-        .app-banner p { position: relative; font-size: 13.5px; color: rgba(255,255,255,.75); line-height: 1.56; margin-bottom: 18px; }
+        .app-banner-text { flex: 1; min-width: 220px; }
+        .app-banner-badge { display: block; font-size: 11px; font-weight: 600; letter-spacing: .05em; text-transform: uppercase; color: var(--ink-faint); }
+        .app-banner h3 { margin-top: 2px; font-size: 16px; font-weight: 700; line-height: 1.35; }
+        .app-banner p { margin-top: 3px; font-size: 13px; color: var(--ink-soft); line-height: 1.5; }
+        .app-banner-note { font-size: 11.5px !important; color: var(--ink-faint) !important; }
         .app-store-btn {
-            position: relative; display: inline-flex; align-items: center; gap: 9px; background: #fff; color: var(--ink);
-            padding: 10px 18px; border-radius: var(--radius-pill); font-weight: 700;
+            display: inline-flex; align-items: center; gap: 8px; background: var(--ink); color: #fff;
+            padding: 8px 16px; border-radius: var(--radius-pill); font-weight: 600; flex-shrink: 0;
         }
-        .app-store-btn-icon { width: 22px; height: 22px; flex-shrink: 0; }
-        .app-store-btn-label { display: block; font-size: 9.5px; color: var(--ink-soft); font-weight: 600; }
-        .app-store-btn-store { display: block; font-size: 14.5px; line-height: 1.15; }
-        .app-banner-note { position: relative; font-size: 11.5px; color: rgba(255,255,255,.5); margin-top: 10px; }
+        .app-store-btn-icon { width: 20px; height: 20px; flex-shrink: 0; }
+        .app-store-btn-label { display: block; font-size: 9.5px; font-weight: 400; opacity: .75; line-height: 1.2; }
+        .app-store-btn-store { display: block; font-size: 14px; line-height: 1.15; }
 
-        /* ---------- sticky bottom app bar ---------- */
         .sticky-app-bar {
             position: fixed; left: 0; right: 0; bottom: 0; z-index: 40;
-            background: rgba(255,255,255,.92); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px);
-            border-top: 1px solid var(--line); box-shadow: 0 -8px 22px rgba(43,32,20,.09);
-            padding: 10px 14px calc(10px + env(safe-area-inset-bottom));
+            background: var(--surface); border-top: 1px solid var(--line);
+            padding: 8px 14px calc(8px + env(safe-area-inset-bottom));
         }
-        .sticky-app-bar-inner { max-width: 680px; margin: 0 auto; display: flex; align-items: center; gap: 10px; }
+        .sticky-app-bar-inner { display: flex; align-items: center; gap: 10px; }
         .sticky-app-bar-icon {
-            width: 36px; height: 36px; border-radius: 11px; background: var(--pink); color: #fff;
-            display: flex; align-items: center; justify-content: center; flex-shrink: 0;
+            width: 34px; height: 34px; flex-shrink: 0;
         }
+        .sticky-app-bar-icon .brand-logo { width: 34px; height: 34px; border-radius: 10px; }
         .sticky-app-bar-text { flex: 1; min-width: 0; }
-        .sticky-app-bar-text strong { display: block; font-size: 13px; }
-        .sticky-app-bar-text span { font-size: 11px; color: var(--ink-soft); }
-        .sticky-app-bar .app-store-btn { padding: 7px 14px; flex-shrink: 0; }
-        .sticky-app-bar .app-store-btn-label { display: none; }
-        .sticky-app-bar .app-store-btn-store { font-size: 13px; }
+        .sticky-app-bar-text strong { display: block; font-size: 13px; font-weight: 600; }
+        .sticky-app-bar-text span { font-size: 11.5px; color: var(--ink-soft); }
+        .sticky-app-bar .app-store-btn, .topbar .app-store-btn { padding: 7px 14px; }
+        .sticky-app-bar .app-store-btn-label, .topbar .app-store-btn-label { display: none; }
+        .sticky-app-bar .app-store-btn-store, .topbar .app-store-btn-store { font-size: 13px; }
         .sticky-app-bar-close {
             width: 24px; height: 24px; border-radius: 50%; display: flex; align-items: center; justify-content: center;
             color: var(--ink-faint); flex-shrink: 0;
         }
-        body.has-sticky-bar { padding-bottom: 66px; }
+        body.has-sticky-bar { padding-bottom: 62px; }
 
         /* ---------- footer ---------- */
-        .share-footer { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 34px 20px 44px; text-align: center; }
-        .footer-brand { display: flex; align-items: center; gap: 6px; font-family: var(--font-display); font-weight: 600; font-size: 15px; color: var(--ink-soft); }
+        .share-footer { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 28px 20px 36px; text-align: center; }
+        .footer-brand { display: flex; align-items: center; gap: 6px; font-weight: 700; font-size: 14px; color: var(--ink-soft); }
         .footer-credit { display: flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--ink-faint); }
+        .footer-brand .brand-logo { width: 20px; height: 20px; border-radius: 6px; }
         .footer-credit img { width: 20px; height: 20px; border-radius: 50%; object-fit: cover; }
 
         /* ---------- image viewer / lightbox ---------- */
@@ -393,151 +360,151 @@
         .image-viewer-nav--prev { left: 12px; }
         .image-viewer-nav--next { right: 12px; }
         .image-viewer-counter { position: absolute; bottom: -34px; left: 0; right: 0; text-align: center; color: rgba(255,255,255,.7); font-size: 12.5px; }
-        body.image-viewer-open { overflow: hidden; }
-
-        /* ---------- explore list ---------- */
-        .explore-head {
-            position: relative; padding: calc(env(safe-area-inset-top) + 26px) 20px 22px;
-            background: linear-gradient(160deg, #FDEBF1 0%, var(--cream) 70%);
-            border-bottom: 1px solid var(--line);
-        }
-        .explore-brand {
-            display: inline-flex; align-items: center; gap: 6px; color: var(--pink-dark);
-            font-weight: 700; font-size: 13px; letter-spacing: .06em; text-transform: uppercase;
-        }
-        .explore-title { margin-top: 10px; font-size: 27px; line-height: 1.15; font-weight: 600; }
-        .explore-sub { margin-top: 6px; font-size: 14px; color: var(--ink-soft); max-width: 460px; }
-        .explore-search { margin-top: 16px; position: relative; max-width: 460px; }
-        .explore-search input {
-            width: 100%; padding: 12px 40px; font: inherit; font-size: 14.5px;
-            color: var(--ink); background: var(--paper); border: 1px solid var(--line);
-            border-radius: var(--radius-pill); box-shadow: var(--shadow-sm); -webkit-appearance: none;
-        }
-        .explore-search input::placeholder { color: var(--ink-faint); }
-        .explore-search input:focus { outline: none; border-color: var(--pink-pale); box-shadow: 0 0 0 3px var(--pink-mist); }
-        .explore-search-icon { position: absolute; left: 14px; top: 50%; transform: translateY(-50%); color: var(--ink-faint); pointer-events: none; }
-        .explore-search-clear {
-            position: absolute; right: 8px; top: 50%; transform: translateY(-50%);
-            width: 26px; height: 26px; border-radius: 50%; display: none;
-            align-items: center; justify-content: center; color: var(--ink-soft); background: var(--cream-deep);
-        }
-        .explore-search-clear--on { display: flex; }
-
-        .explore-shell { max-width: 1040px; margin: 0 auto; padding: 20px 16px 48px; }
-        .explore-count { font-size: 12.5px; color: var(--ink-faint); letter-spacing: .04em; text-transform: uppercase; font-weight: 600; }
-        .trip-grid { display: grid; gap: 16px; margin-top: 12px; grid-template-columns: 1fr; }
-
-        .trip-card {
-            display: flex; flex-direction: column; width: 100%; text-align: left; background: var(--paper);
-            border: 1px solid var(--line); border-radius: var(--radius-l); overflow: hidden;
-            box-shadow: var(--shadow-sm); transition: transform .18s ease, box-shadow .18s ease;
-        }
-        .trip-card:hover { transform: translateY(-2px); box-shadow: var(--shadow-md); }
-        .trip-card:active { transform: translateY(0); }
-        .trip-card-media { position: relative; aspect-ratio: 16 / 9; background: var(--cream-deep); flex-shrink: 0; }
-        .trip-card-media img { width: 100%; height: 100%; object-fit: cover; }
-        .trip-card-media-empty { width: 100%; height: 100%; background: linear-gradient(140deg, var(--pink-mist), var(--cream-deep)); }
-        .trip-card-scrim { position: absolute; inset: 0; background: linear-gradient(to top, rgba(28,20,14,.68) 0%, rgba(28,20,14,.05) 55%); }
-        .trip-card-media-text { position: absolute; left: 14px; right: 14px; bottom: 12px; color: #fff; }
-        .trip-card-title { font-size: 19px; font-weight: 600; line-height: 1.2; text-shadow: 0 1px 8px rgba(0,0,0,.35); }
-        .trip-card-dates { display: block; margin-top: 3px; font-size: 12.5px; opacity: .88; font-family: var(--font-body); }
-        .trip-card-badge {
-            position: absolute; top: 12px; left: 12px; display: inline-flex; align-items: center; gap: 5px;
-            padding: 5px 10px; border-radius: var(--radius-pill); background: rgba(255,255,255,.92);
-            color: var(--pink-dark); font-size: 11.5px; font-weight: 700; letter-spacing: .03em;
-        }
-        .trip-card-body { padding: 13px 15px 15px; flex: 1; display: flex; flex-direction: column; }
-        .trip-card-route {
-            display: flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--ink-soft);
-            overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
-        }
-        .trip-card-route svg { flex-shrink: 0; }
-        .trip-card-desc {
-            margin-top: 8px; font-size: 13.5px; color: var(--ink-soft); line-height: 1.45;
-            display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
-        }
-        .trip-card-meta { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 11px; }
-        .trip-card-pill {
-            display: inline-flex; align-items: center; gap: 4px; padding: 4px 9px;
-            border-radius: var(--radius-pill); background: var(--cream); color: var(--ink-soft);
-            font-size: 11.5px; font-weight: 600;
-        }
-        .trip-card-foot {
-            display: flex; align-items: center; gap: 8px; margin-top: auto;
-            padding-top: 11px; border-top: 1px solid var(--line);
-        }
-        .trip-card-owner { display: flex; align-items: center; gap: 7px; min-width: 0; flex: 1; }
-        .trip-card-owner img, .trip-card-owner-fallback {
-            width: 24px; height: 24px; border-radius: 50%; object-fit: cover; flex-shrink: 0;
-        }
-        .trip-card-owner-fallback {
-            display: flex; align-items: center; justify-content: center; background: var(--pink-mist);
-            color: var(--pink-dark); font-size: 11px; font-weight: 700;
-        }
-        .trip-card-owner-name {
-            font-size: 12.5px; color: var(--ink); font-weight: 600;
-            overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
-        }
-        .trip-card-stats { display: flex; gap: 10px; font-size: 11.5px; color: var(--ink-faint); font-weight: 600; flex-shrink: 0; }
-        .trip-card-stats span { display: inline-flex; align-items: center; gap: 3px; }
-
-        .trip-skeleton { border-radius: var(--radius-l); overflow: hidden; border: 1px solid var(--line); background: var(--paper); }
-        .trip-skeleton-media { aspect-ratio: 16 / 9; }
-        .trip-skeleton-body { padding: 14px 15px 16px; display: grid; gap: 9px; }
-        .trip-skeleton-line { height: 11px; border-radius: 6px; }
-        .trip-skeleton-media, .trip-skeleton-line {
-            background: linear-gradient(90deg, var(--cream-deep) 25%, #F6EFE5 37%, var(--cream-deep) 63%);
-            background-size: 400% 100%; animation: shimmer 1.3s ease infinite;
-        }
-        @keyframes shimmer { 0% { background-position: 100% 0; } 100% { background-position: 0 0; } }
-
-        .explore-empty { text-align: center; padding: 56px 20px; color: var(--ink-soft); }
-        .explore-empty h3 { font-size: 19px; color: var(--ink); margin-bottom: 6px; }
-        .explore-empty p { font-size: 14px; max-width: 300px; margin: 0 auto; }
-        .explore-more { display: flex; justify-content: center; margin-top: 24px; }
-        .explore-more button {
-            padding: 11px 26px; border-radius: var(--radius-pill); background: var(--paper);
-            border: 1px solid var(--line); color: var(--ink); font-size: 14px; font-weight: 600;
-            box-shadow: var(--shadow-sm);
-        }
-        .explore-more button:disabled { opacity: .55; }
-
-        .hero-back {
-            position: absolute; top: max(14px, calc(env(safe-area-inset-top) + 6px)); left: 14px; z-index: 3;
-            display: inline-flex; align-items: center; gap: 5px; padding: 7px 13px 7px 9px;
-            border-radius: var(--radius-pill); background: rgba(255,255,255,.92); color: var(--ink);
-            font-size: 12.5px; font-weight: 600; box-shadow: var(--shadow-sm);
-        }
-
-        /* ---------- memory captions ---------- */
-        .memory-list { display: grid; gap: 9px; margin-top: 10px; }
-        .memory-note {
-            display: flex; gap: 9px; padding: 10px 11px; border-radius: var(--radius-m);
-            background: var(--cream); border: 1px solid var(--line);
-        }
-        .memory-note-thumb { width: 42px; height: 42px; border-radius: 10px; object-fit: cover; flex-shrink: 0; }
-        .memory-note-body { min-width: 0; flex: 1; }
-        .memory-note-caption { font-size: 13px; color: var(--ink); line-height: 1.45; }
-        .memory-note-desc { margin-top: 3px; font-size: 12.5px; color: var(--ink-soft); line-height: 1.45; }
-        .memory-note-by { margin-top: 5px; font-size: 11.5px; color: var(--ink-faint); font-weight: 600; }
         .image-viewer-caption {
             position: absolute; bottom: -56px; left: 12px; right: 12px; text-align: center;
             color: rgba(255,255,255,.88); font-size: 13px; line-height: 1.4;
         }
         .image-viewer-caption span { display: block; color: rgba(255,255,255,.6); font-size: 11.5px; margin-top: 2px; }
+        body.image-viewer-open { overflow: hidden; }
+
+        /* ---------- explore list ---------- */
+        .explore-head {
+            padding: calc(env(safe-area-inset-top) + 14px) 0 16px;
+            background: var(--surface); border-bottom: 1px solid var(--line);
+        }
+        .explore-head-inner, .explore-shell { max-width: 1120px; margin: 0 auto; padding-left: 16px; padding-right: 16px; }
+        .explore-title { margin-top: 14px; font-size: 22px; line-height: 1.25; font-weight: 700; }
+        .explore-sub { margin-top: 4px; font-size: 13.5px; color: var(--ink-soft); max-width: 560px; }
+        .explore-search { margin-top: 12px; position: relative; max-width: 420px; }
+        .explore-search input {
+            width: 100%; height: 40px; padding: 0 40px; font: inherit; font-size: 14px;
+            color: var(--ink); background: var(--bg); border: 1px solid var(--line);
+            border-radius: var(--radius-pill); -webkit-appearance: none;
+        }
+        .explore-search input::placeholder { color: var(--ink-faint); }
+        .explore-search input:focus { outline: none; border-color: var(--ink-faint); background: var(--surface); }
+        .explore-search-icon { position: absolute; left: 14px; top: 50%; transform: translateY(-50%); color: var(--ink-faint); pointer-events: none; display: flex; }
+        .explore-search-clear {
+            position: absolute; right: 8px; top: 50%; transform: translateY(-50%);
+            width: 26px; height: 26px; border-radius: 50%; display: none;
+            align-items: center; justify-content: center; color: var(--ink-soft); background: var(--line);
+        }
+        .explore-search-clear--on { display: flex; }
+
+        .explore-shell { padding-top: 14px; padding-bottom: 40px; }
+        .explore-count { font-size: 12px; color: var(--ink-faint); letter-spacing: .04em; text-transform: uppercase; font-weight: 500; }
+        .trip-grid { display: grid; gap: 18px 12px; margin-top: 10px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+
+        /* A card is a photo and three lines under it, like the app's grids: no box. */
+        .trip-card { display: flex; flex-direction: column; width: 100%; min-width: 0; text-align: left; }
+        .trip-card-media {
+            position: relative; aspect-ratio: 4 / 3; border-radius: var(--radius-m); overflow: hidden;
+            background: #ECEBEF; flex-shrink: 0;
+        }
+        .trip-card-media img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; transition: transform .25s ease; }
+        .trip-card:hover .trip-card-media img { transform: scale(1.03); }
+        .trip-card-media-empty { position: absolute; inset: 0; background: linear-gradient(140deg, #ECEBEF, var(--bg)); }
+        .trip-card-badge {
+            position: absolute; top: 8px; left: 8px; display: inline-flex; align-items: center; gap: 4px;
+            height: 22px; padding: 0 8px; border-radius: var(--radius-pill); background: rgba(255,255,255,.94);
+            color: var(--ink); font-size: 11.5px; font-weight: 600;
+        }
+        .trip-card-body { padding: 8px 2px 0; display: flex; flex-direction: column; min-width: 0; }
+        .trip-card-title, .trip-card-line { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+        .trip-card-title { font-size: 14px; font-weight: 600; line-height: 1.4; }
+        .trip-card-line { font-size: 12.5px; color: var(--ink-soft); line-height: 1.5; }
+        .trip-card-foot { display: flex; align-items: center; gap: 8px; margin-top: 6px; }
+        .trip-card-owner { display: flex; align-items: center; gap: 6px; min-width: 0; flex: 1; }
+        .trip-card-owner img, .trip-card-owner-fallback {
+            width: 20px; height: 20px; border-radius: 50%; object-fit: cover; flex-shrink: 0;
+        }
+        .trip-card-owner-fallback {
+            display: flex; align-items: center; justify-content: center; background: #ECEBEF;
+            color: var(--ink-soft); font-size: 10px; font-weight: 600;
+        }
+        .trip-card-owner-name {
+            font-size: 12px; color: var(--ink-soft);
+            overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+        }
+        .trip-card-stats { display: flex; gap: 10px; font-size: 12px; color: var(--ink-faint); flex-shrink: 0; font-variant-numeric: tabular-nums; }
+        .trip-card-stats span { display: inline-flex; align-items: center; gap: 3px; }
+
+        .trip-skeleton-media { aspect-ratio: 4 / 3; border-radius: var(--radius-m); }
+        .trip-skeleton-body { padding: 10px 2px 0; display: grid; gap: 8px; }
+        .trip-skeleton-line { height: 11px; border-radius: 6px; }
+        .trip-skeleton-media, .trip-skeleton-line {
+            background: linear-gradient(90deg, #ECEBEF 25%, #F5F5F9 37%, #ECEBEF 63%);
+            background-size: 400% 100%; animation: shimmer 1.3s ease infinite;
+        }
+        @keyframes shimmer { 0% { background-position: 100% 0; } 100% { background-position: 0 0; } }
+
+        .explore-empty { text-align: center; padding: 56px 20px; color: var(--ink-soft); }
+        .explore-empty h3 { font-size: 18px; font-weight: 700; color: var(--ink); margin-bottom: 6px; }
+        .explore-empty p { font-size: 14px; max-width: 300px; margin: 0 auto; }
+        .explore-more { display: flex; justify-content: center; margin-top: 20px; }
+        .explore-more button {
+            height: 40px; padding: 0 22px; border-radius: var(--radius-pill); background: var(--surface);
+            border: 1px solid var(--line); color: var(--ink); font-size: 14px; font-weight: 500;
+        }
+        .explore-more button:disabled { opacity: .55; }
 
         @media (min-width: 640px) {
-            .trip-grid { grid-template-columns: repeat(2, 1fr); }
-            .explore-head { padding: 34px 24px 26px; }
-            .explore-title { font-size: 32px; }
+            .trip-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 22px 16px; }
+            .explore-title { font-size: 26px; }
+            .summary { grid-template-columns: repeat(5, 1fr); }
+            .summary-cell--wide { grid-column: auto; }
+            .chip-btn-label { display: inline; }
         }
         @media (min-width: 1000px) {
-            .trip-grid { grid-template-columns: repeat(3, 1fr); }
+            .trip-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
         }
 
-        /* ---------- desktop / wide ---------- */
-        @media (min-width: 720px) {
-            .hero { border-radius: 0 0 28px 28px; }
+        /* ---------- wide screens: the itinerary is a real table ---------- */
+        @media (min-width: 860px) {
+            .topbar .app-store-btn { display: inline-flex; }
+            .sticky-app-bar { display: none; }
+            body.has-sticky-bar { padding-bottom: 0; }
+            .trip-head { grid-template-columns: 220px minmax(0, 1fr); gap: 20px; padding-top: 20px; }
+            .trip-head--no-cover { grid-template-columns: 1fr; }
+            .trip-cover { aspect-ratio: 5 / 3; max-height: none; }
+            .trip-title { font-size: 26px; }
+
+            .sheet thead { display: table-header-group; }
+            .sheet tbody { display: table-row-group; }
+            .sheet tfoot { display: table-footer-group; }
+            .sheet th {
+                position: sticky; top: calc(var(--topbar-h) + var(--sheetbar-h)); z-index: 5;
+                padding: 8px 10px; background: var(--surface); border-bottom: 1px solid var(--line);
+                font-size: 11px; font-weight: 600; letter-spacing: .05em; text-transform: uppercase;
+                color: var(--ink-faint); text-align: left; white-space: nowrap;
+            }
+            .sheet th.c-cost { text-align: right; }
+
+            .day-row, .stop-row, .detail-row, .empty-row, .total-row { display: table-row; padding: 0; border: none; }
+            .detail-row[hidden] { display: none; }
+            .day-row td, .stop-row td, .empty-row td, .total-row td {
+                display: table-cell; padding: 9px 10px; border-top: 1px solid var(--line); vertical-align: top;
+            }
+            .stop-row td:empty { display: table-cell; }
+            .day-row .c-fill, .total-row .c-fill { display: table-cell; }
+            .day-row td { background: var(--tint); vertical-align: baseline; }
+            .sheet tbody:first-of-type .day-row td { border-top: none; }
+            .total-row td { border-top: 2px solid var(--ink); padding-top: 12px; padding-bottom: 12px; vertical-align: baseline; }
+            .day-total, .total-value { text-align: right; }
+
+            .stop-row .c-num { display: table-cell; width: 40px; font-size: 12px; color: var(--ink-faint); font-variant-numeric: tabular-nums; }
+            .stop-row .c-cat { display: table-cell; width: 124px; }
+            .stop-cat-inline { display: none; }
+            .c-time { width: 64px; }
+            .c-addr { width: 26%; }
+            .c-photos { width: 138px; }
+            .stop-row td.c-photos { padding-top: 7px; }
+            .c-cost { width: 132px; }
+            .c-act { width: 44px; }
+            .c-act .expand-btn { margin-left: auto; }
+            .detail-row td { display: table-cell; padding: 4px 10px 16px 124px; border-top: none; background: #FBFBFD; }
+            .stop-row.is-open td { background: #FBFBFD; }
+            .photo-grid .thumb { width: 96px; height: 96px; }
         }
 
         @media (prefers-reduced-motion: reduce) {
@@ -591,17 +558,18 @@
     let viewerState = { images: [], index: 0 };
 
     /* ============ small icons (verified inline SVG, brand-consistent) ============ */
-    const ICON_PIN = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>';
-    const ICON_MAPS = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>';
-    const ICON_EXPENSE = '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M12 12h.01"/></svg>';
-    const ICON_NOTES = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M16 13H8"/><path d="M16 17H8"/></svg>';
-    const ICON_ZOOM = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/><line x1="11" y1="8" x2="11" y2="14"/><line x1="8" y1="11" x2="14" y2="11"/></svg>';
-    const ICON_SEARCH = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>';
-    const ICON_CLOSE_SM = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>';
-    const ICON_CHEV_L = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="15 18 9 12 15 6"/></svg>';
-    const ICON_CHEV_R = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="9 18 15 12 9 6"/></svg>';
-    const ICON_CHEV_D = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"/></svg>';
-    const ICON_PIN_LOGO = '<svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5a2.5 2.5 0 1 1 0-5 2.5 2.5 0 0 1 0 5z"/></svg>';
+    const ICON_PIN = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 10c0 4.993-5.539 10.193-7.399 11.799a1 1 0 0 1-1.202 0C9.539 20.193 4 14.993 4 10a8 8 0 0 1 16 0"/><circle cx="12" cy="10" r="3"/></svg>';
+    const ICON_SEARCH = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>';
+    const ICON_CLOSE_SM = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>';
+    const ICON_CHEV_L = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>';
+    const ICON_ROWS = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m7 15 5 5 5-5"/><path d="m7 9 5-5 5 5"/></svg>';
+    const ICON_DOWNLOAD = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/></svg>';
+    const ICON_CHEV_D = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>';
+    const ICON_EYE = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0"/><circle cx="12" cy="12" r="3"/></svg>';
+    const ICON_HEART = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/></svg>';
+    const ICON_CAMERA = '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/></svg>';
+    // The app icon, served next to this page.
+    const BRAND_LOGO = `<img class="brand-logo" src="${window.location.pathname.startsWith('/goroute/') ? '/goroute' : ''}/pengoo-logo.png" alt="">`;
     const ICON_APPLE = '<svg class="app-store-btn-icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M18.71 19.5c-.83 1.24-1.71 2.45-3.05 2.47-1.34.03-1.77-.79-3.29-.79-1.53 0-2 .77-3.27.82-1.31.05-2.3-1.32-3.14-2.53C4.25 17 2.94 12.45 4.7 9.39c.87-1.52 2.43-2.48 4.12-2.51 1.28-.02 2.5.87 3.29.87.78 0 2.26-1.07 3.8-.91.65.03 2.47.26 3.64 1.98-.09.06-2.17 1.28-2.15 3.81.03 3.02 2.65 4.03 2.68 4.04-.03.07-.42 1.44-1.38 2.83M13 3.5c.73-.83 1.94-1.46 2.94-1.5.13 1.17-.34 2.35-1.04 3.19-.69.85-1.83 1.51-2.95 1.42-.15-1.15.41-2.35 1.05-3.11z"/></svg>';
 
     const APP_STORE_BTN = `
@@ -697,7 +665,8 @@
         const content = document.getElementById('content');
         content.innerHTML = `
             <header class="explore-head">
-                <span class="explore-brand">${ICON_PIN_LOGO}<span>OnDetour</span></span>
+                <div class="explore-head-inner">
+                <span class="brand">${BRAND_LOGO}<span>OnDetour</span></span>
                 <h1 class="explore-title">Trips people actually took</h1>
                 <p class="explore-sub">Real itineraries shared by travellers — day by day, stop by stop, with the photos they brought home.</p>
                 <div class="explore-search">
@@ -706,6 +675,7 @@
                         autocomplete="off" aria-label="Search public trips" value="${escapeHtml(listState.keyword)}">
                     <button type="button" class="explore-search-clear${listState.keyword ? ' explore-search-clear--on' : ''}"
                         id="explore-search-clear" aria-label="Clear search" onclick="clearSearch()">${ICON_CLOSE_SM}</button>
+                </div>
                 </div>
             </header>
             <main class="explore-shell">
@@ -749,7 +719,6 @@
                 <div class="trip-skeleton-body">
                     <div class="trip-skeleton-line" style="width: 70%"></div>
                     <div class="trip-skeleton-line" style="width: 45%"></div>
-                    <div class="trip-skeleton-line" style="width: 88%"></div>
                 </div>
             </div>
         `).join('');
@@ -763,20 +732,22 @@
     }
 
     function renderTripCard(trip) {
-        const title = getTripTitle(trip);
+        const title = trip.name || getTripTitle(trip);
         const dayCount = (trip.startDate && trip.endDate) ? getDayCount(trip.startDate, trip.endDate) : 0;
-        const nights = getNightCount(dayCount);
-        const dates = (trip.startDate && trip.endDate) ? formatDateRange(trip.startDate, trip.endDate) : '';
+        const dates = (trip.startDate && trip.endDate)
+            ? `${formatDateRange(trip.startDate, trip.endDate)} ${parseLocalDate(trip.endDate).getFullYear()}` : '';
         // List cards carry only the first few photos; totalMemoryCount is the full number.
         const memoryCount = trip.totalMemoryCount
             || (trip.memoryImageUrlsV2 && trip.memoryImageUrlsV2.length)
             || (trip.memoryImageUrls && trip.memoryImageUrls.length) || 0;
 
-        const pills = [];
-        if (dayCount) pills.push(`📅 ${dayCount} day${dayCount !== 1 ? 's' : ''} · ${nights} night${nights !== 1 ? 's' : ''}`);
-        if (trip.totalActivities) pills.push(`🧭 ${trip.totalActivities} stop${trip.totalActivities !== 1 ? 's' : ''}`);
-        if (trip.totalMembers) pills.push(`👥 ${trip.totalMembers} traveller${trip.totalMembers !== 1 ? 's' : ''}`);
-        if (memoryCount) pills.push(`📸 ${memoryCount} memor${memoryCount !== 1 ? 'ies' : 'y'}`);
+        // A trip named after its destination would say the place twice.
+        const place = trip.routeSummary || trip.destination;
+        const where = [place !== title ? place : '', dates].filter(Boolean);
+        const facts = [];
+        if (dayCount) facts.push(`${dayCount} day${dayCount !== 1 ? 's' : ''}`);
+        if (trip.totalActivities) facts.push(`${trip.totalActivities} stop${trip.totalActivities !== 1 ? 's' : ''}`);
+        if (trip.totalMembers) facts.push(`${trip.totalMembers} traveller${trip.totalMembers !== 1 ? 's' : ''}`);
 
         const ownerInitial = (trip.ownerName || '?').trim().charAt(0).toUpperCase();
 
@@ -787,17 +758,12 @@
                     ${trip.coverImageUrl
                         ? `<img src="${escapeHtml(trip.coverImageUrl)}" alt="" loading="lazy">`
                         : `<div class="trip-card-media-empty"></div>`}
-                    <div class="trip-card-scrim"></div>
-                    ${memoryCount ? `<span class="trip-card-badge">📸 ${memoryCount}</span>` : ''}
-                    <div class="trip-card-media-text">
-                        <span class="trip-card-title">${escapeHtml(title)}</span>
-                        ${dates ? `<span class="trip-card-dates">${escapeHtml(dates)}</span>` : ''}
-                    </div>
+                    ${memoryCount ? `<span class="trip-card-badge">${ICON_CAMERA}<span>${memoryCount}</span></span>` : ''}
                 </div>
                 <div class="trip-card-body">
-                    ${trip.routeSummary ? `<span class="trip-card-route">${ICON_PIN}<span>${escapeHtml(trip.routeSummary)}</span></span>` : ''}
-                    ${trip.description ? `<p class="trip-card-desc">${escapeHtml(trip.description)}</p>` : ''}
-                    ${pills.length ? `<div class="trip-card-meta">${pills.map(p => `<span class="trip-card-pill">${escapeHtml(p)}</span>`).join('')}</div>` : ''}
+                    <span class="trip-card-title">${escapeHtml(title)}</span>
+                    ${where.length ? `<span class="trip-card-line">${escapeHtml(where.join(' · '))}</span>` : ''}
+                    ${facts.length ? `<span class="trip-card-line">${escapeHtml(facts.join(' · '))}</span>` : ''}
                     <div class="trip-card-foot">
                         <span class="trip-card-owner">
                             ${trip.ownerAvatarUrl
@@ -806,8 +772,8 @@
                             <span class="trip-card-owner-name">${escapeHtml(trip.ownerName || 'A traveller')}</span>
                         </span>
                         <span class="trip-card-stats">
-                            ${trip.viewCount ? `<span>👁 ${trip.viewCount}</span>` : ''}
-                            ${trip.helpfulVotes ? `<span>❤ ${trip.helpfulVotes}</span>` : ''}
+                            ${trip.viewCount ? `<span>${ICON_EYE}${trip.viewCount}</span>` : ''}
+                            ${trip.helpfulVotes ? `<span>${ICON_HEART}${trip.helpfulVotes}</span>` : ''}
                         </span>
                     </div>
                 </div>
@@ -974,7 +940,8 @@
             restaurant: 'Food & Drink', food: 'Food & Drink', activity: 'Activity', shopping: 'Shopping',
             attraction: 'Attraction', nature: 'Nature', hotel: 'Accommodation', accommodation: 'Accommodation',
             transport: 'Transport', transportation: 'Transport', departure: 'Departure', sightseeing: 'Sightseeing',
-            bridge: 'Bridge', 'tourist attraction': 'Tourist Attraction'
+            bridge: 'Bridge', 'tourist attraction': 'Tourist Attraction',
+            spiritual: 'Spiritual', entertainment: 'Entertainment'
         };
         return labels[category.toLowerCase()] || category;
     }
@@ -987,7 +954,8 @@
             'tourist attraction': { icon: '📷', cls: 'cat-attraction' }, nature: { icon: '🌿', cls: 'cat-nature' },
             hotel: { icon: '🏨', cls: 'cat-stay' }, accommodation: { icon: '🏨', cls: 'cat-stay' },
             transport: { icon: '🚗', cls: 'cat-transport' }, transportation: { icon: '🚗', cls: 'cat-transport' },
-            departure: { icon: '✈️', cls: 'cat-transport' }, bridge: { icon: '🌉', cls: 'cat-attraction' }
+            departure: { icon: '✈️', cls: 'cat-transport' }, bridge: { icon: '🌉', cls: 'cat-attraction' },
+            spiritual: { icon: '🛕', cls: 'cat-spiritual' }, entertainment: { icon: '🎭', cls: 'cat-activity' }
         };
         return map[(category || '').toLowerCase()] || { icon: '📍', cls: 'cat-default' };
     }
@@ -1037,11 +1005,12 @@
         return parts.join(' · ');
     }
 
+    // The photo grid already shows every photo; a caption line is for words.
     function hasMemoryStory(memory) {
-        return Boolean(memory.title || memory.description || memory.uploaderName || memory.takenAt);
+        return Boolean(memory.title || memory.description);
     }
 
-    /** Captions shown under the carousel, for the photos that carry a story. */
+    /** Captions shown under a stop's photos, for the ones that carry a story. */
     function renderMemoryNotes(memories) {
         const told = memories.filter(hasMemoryStory);
         if (!told.length) return '';
@@ -1128,11 +1097,6 @@
     function openImageViewerFromEl(el) {
         openImageViewer(JSON.parse(el.dataset.images), Number(el.dataset.index || 0), readMetas(el));
     }
-    function openImageViewerFromCarousel(carouselId) {
-        const el = document.getElementById(carouselId);
-        if (!el || el.dataset.dragging === '1') return; // swallow the click that follows a swipe
-        openImageViewer(JSON.parse(el.dataset.images), Number(el.dataset.index || 0), readMetas(el));
-    }
     function closeImageViewer() {
         const viewer = document.getElementById('image-viewer');
         viewer.classList.remove('image-viewer--open');
@@ -1173,341 +1137,308 @@
         if (e.key === 'ArrowRight') viewerGo(1);
     });
 
-    /* ============ media (single image / carousel) ============ */
-    function renderMedia(images, id, metas) {
+    /* ============ photos ============ */
+    /** Photo buttons that open the viewer; [limit] shows the first few with a "+n" on the last. */
+    function renderPhotoButtons(images, metas, limit) {
         if (!images.length) return '';
+        const visible = limit ? images.slice(0, limit) : images;
         const imagesAttr = encodeImagesAttr(images);
         const metasAttr = metas && metas.length ? ` data-metas="${encodeImagesAttr(metas)}"` : '';
-        if (images.length === 1) {
-            return `
-                <button type="button" class="media-single" data-images="${imagesAttr}"${metasAttr} data-index="0"
-                    onclick="openImageViewerFromEl(this)" aria-label="View image">
-                    <img src="${escapeHtml(images[0])}" alt="" loading="lazy">
-                    <span class="media-zoom" aria-hidden="true">${ICON_ZOOM}</span>
-                </button>
-            `;
-        }
-        const carouselId = `carousel-${id}`;
-        return `
-            <div class="carousel" id="${carouselId}" data-images="${imagesAttr}"${metasAttr} data-index="0">
-                <div class="carousel-track">
-                    ${images.map((url, i) => `
-                        <button type="button" class="carousel-slide" aria-label="View image ${i + 1}"
-                            onclick="openImageViewerFromCarousel('${carouselId}')">
-                            <img src="${escapeHtml(url)}" alt="" loading="lazy">
-                        </button>
-                    `).join('')}
-                </div>
-                <span class="media-zoom" aria-hidden="true">${ICON_ZOOM}</span>
-                <button type="button" class="carousel-nav carousel-nav--prev" aria-label="Previous image" onclick="event.stopPropagation(); carouselGo('${carouselId}', -1)">${ICON_CHEV_L}</button>
-                <button type="button" class="carousel-nav carousel-nav--next" aria-label="Next image" onclick="event.stopPropagation(); carouselGo('${carouselId}', 1)">${ICON_CHEV_R}</button>
-                <div class="carousel-dots">
-                    ${images.map((_, i) => `<button type="button" class="carousel-dot${i === 0 ? ' carousel-dot--active' : ''}" aria-label="Image ${i + 1}" onclick="event.stopPropagation(); carouselGoTo('${carouselId}', ${i})"></button>`).join('')}
-                </div>
-                <span class="carousel-counter">1 / ${images.length}</span>
-            </div>
-        `;
-    }
-    function carouselGo(id, direction) {
-        const el = document.getElementById(id);
-        if (!el) return;
-        const total = el.querySelectorAll('.carousel-slide').length;
-        let index = Number(el.dataset.index || 0);
-        carouselGoTo(id, (index + direction + total) % total);
-    }
-    function carouselGoTo(id, index) {
-        const el = document.getElementById(id);
-        if (!el) return;
-        el.dataset.index = index;
-        el.querySelector('.carousel-track').style.transform = `translateX(-${index * 100}%)`;
-        el.querySelectorAll('.carousel-dot').forEach((dot, i) => dot.classList.toggle('carousel-dot--active', i === index));
-        const counter = el.querySelector('.carousel-counter');
-        if (counter) counter.textContent = `${index + 1} / ${el.querySelectorAll('.carousel-slide').length}`;
-    }
-
-    // Finger-swipe support for carousels (buttons/dots still work alongside this).
-    function initCarouselSwipe() {
-        document.querySelectorAll('.carousel').forEach(el => {
-            const track = el.querySelector('.carousel-track');
-            let startX = 0, startY = 0, deltaX = 0, dragging = false;
-
-            el.addEventListener('touchstart', (e) => {
-                const t = e.touches[0];
-                startX = t.clientX; startY = t.clientY; deltaX = 0; dragging = true;
-                track.style.transition = 'none';
-            }, { passive: true });
-
-            el.addEventListener('touchmove', (e) => {
-                if (!dragging) return;
-                const t = e.touches[0];
-                deltaX = t.clientX - startX;
-                const deltaY = t.clientY - startY;
-                if (Math.abs(deltaX) > Math.abs(deltaY)) {
-                    if (Math.abs(deltaX) > 8) el.dataset.dragging = '1';
-                    e.preventDefault();
-                    const index = Number(el.dataset.index || 0);
-                    const percent = (-index * 100) + (deltaX / el.offsetWidth * 100);
-                    track.style.transform = `translateX(${percent}%)`;
-                }
-            }, { passive: false });
-
-            el.addEventListener('touchend', () => {
-                if (!dragging) return;
-                dragging = false;
-                track.style.transition = '';
-                const total = el.querySelectorAll('.carousel-slide').length;
-                const index = Number(el.dataset.index || 0);
-                const threshold = el.offsetWidth * 0.16;
-                let nextIndex = index;
-                if (deltaX < -threshold && index < total - 1) nextIndex = index + 1;
-                else if (deltaX > threshold && index > 0) nextIndex = index - 1;
-                carouselGoTo(el.id, nextIndex);
-                setTimeout(() => { el.dataset.dragging = '0'; }, 60);
-            });
-        });
+        return visible.map((url, i) => `
+            <button type="button" class="thumb" data-images="${imagesAttr}"${metasAttr} data-index="${i}"
+                onclick="event.stopPropagation(); openImageViewerFromEl(this)" aria-label="View photo ${i + 1} of ${images.length}">
+                <img src="${escapeHtml(url)}" alt="" loading="lazy">
+                ${i === visible.length - 1 && images.length > visible.length ? `<span class="thumb-more">+${images.length - visible.length}</span>` : ''}
+            </button>
+        `).join('');
     }
 
     /* ============ expenses / notes ============ */
-    function renderExpenseImages(images) {
-        if (!images.length) return '';
-        const imagesAttr = encodeImagesAttr(images);
-        return `
-            <div class="expense-images">
-                ${images.map((url, i) => `
-                    <button type="button" class="expense-thumb" data-images="${imagesAttr}" data-index="${i}" onclick="openImageViewerFromEl(this)" aria-label="View receipt image ${i + 1}">
-                        <img src="${escapeHtml(url)}" alt="" loading="lazy">
-                    </button>
-                `).join('')}
-            </div>
-        `;
+    function renderExpenseLines(expenses, currency) {
+        return expenses.map(e => {
+            const images = getExpenseImages(e);
+            const splitCount = getExpenseSplitCount(e);
+            return `
+                <div class="expense-row-wrap">
+                    <div class="expense-row">
+                        <span class="expense-label">${escapeHtml(e.description || e.category || 'Expense')}</span>
+                        ${splitCount ? `<span class="expense-split">split ${escapeHtml(String(splitCount))} ways</span>` : ''}
+                        <span class="expense-amount">${formatMoney(e.amount, e.currency || currency)}</span>
+                    </div>
+                    ${images.length ? `<div class="expense-images">${renderPhotoButtons(images)}</div>` : ''}
+                </div>
+            `;
+        }).join('');
     }
 
-    function renderActivityThumbs(images, metas) {
-        if (!images.length) return '';
-        const visible = images.slice(0, 4);
-        const imagesAttr = encodeImagesAttr(images);
-        const metasAttr = metas && metas.length ? ` data-metas="${encodeImagesAttr(metas)}"` : '';
-        return `
-            <div class="activity-thumbs" aria-label="${images.length} photo${images.length !== 1 ? 's' : ''}">
-                ${visible.map((url, i) => `
-                    <button type="button" class="activity-thumb" data-images="${imagesAttr}"${metasAttr} data-index="${i}" onclick="openImageViewerFromEl(this)" aria-label="View image ${i + 1}">
-                        <img src="${escapeHtml(url)}" alt="" loading="lazy">
-                        ${i === visible.length - 1 && images.length > visible.length ? `<span class="activity-thumb-more">+${images.length - visible.length}</span>` : ''}
-                    </button>
-                `).join('')}
-            </div>
-        `;
+    function renderNoteLines(notes) {
+        return notes.map(n => `<div class="note-row">${escapeHtml(n.content)}</div>`).join('');
     }
 
-    function toggleActivityDetails(id) {
-        const card = document.getElementById(id);
-        if (!card) return;
-        const panel = card.querySelector('.activity-more');
-        const btn = card.querySelector('.activity-expand-btn');
-        if (!panel || !btn) return;
-        const expanded = panel.hasAttribute('hidden');
-        panel.toggleAttribute('hidden', !expanded);
-        card.classList.toggle('is-expanded', expanded);
-        btn.setAttribute('aria-expanded', String(expanded));
-        btn.setAttribute('aria-label', expanded ? 'Hide details' : 'Show details');
+    /* ============ the sheet: one row per stop ============ */
+    const DESC_CLAMP_CHARS = 110;
+
+    function stopRowId(activity) {
+        const raw = activity.id || `${activity.dayNumber || ''}-${activity.startTime || ''}-${activity.name || ''}`;
+        return `stop-${String(raw).replace(/[^a-zA-Z0-9_-]/g, '-')}`;
     }
 
-    function renderExpenses(expenses, currency, label) {
-        if (!expenses || !expenses.length) return '';
-        return `
-            <div class="sub-section">
-                <div class="sub-section-head">${ICON_EXPENSE}<span>${label || 'EXPENSES'}</span></div>
-                ${expenses.map(e => {
-                    const images = getExpenseImages(e);
-                    const splitCount = getExpenseSplitCount(e);
-                    return `
-                        <div class="expense-row-wrap">
-                            <div class="expense-row">
-                                <span class="expense-icon">${ICON_EXPENSE}</span>
-                                <span class="expense-label">${escapeHtml(e.description || e.category || 'Expense')}</span>
-                                ${splitCount ? `<span class="expense-split">👥 ${escapeHtml(String(splitCount))}</span>` : ''}
-                                <span class="expense-amount">${formatMoney(e.amount, e.currency || currency)}</span>
-                            </div>
-                            ${renderExpenseImages(images)}
-                        </div>
-                    `;
-                }).join('')}
-            </div>
-        `;
-    }
-    function renderNotes(notes, label) {
-        if (!notes || !notes.length) return '';
-        return `
-            <div class="sub-section">
-                <div class="sub-section-head">${ICON_NOTES}<span>${label || 'NOTES'}</span></div>
-                ${notes.map(n => `<div class="note-row">${escapeHtml(n.content)}</div>`).join('')}
-            </div>
-        `;
+    function openMapsFromEl(el) {
+        openGoogleMaps(Number(el.dataset.lat) || null, Number(el.dataset.lng) || null, el.dataset.address || '');
     }
 
-    /* ============ activity card ============ */
-    function renderActivityCard(activity) {
+    function renderStopRow(activity, number) {
         const memories = getMemories(activity);
         const images = memories.map(m => m.url);
         const categoryLabel = getCategoryLabel(activity.category);
-        const { icon, cls } = getCategoryIcon(activity.category);
+        const { cls } = getCategoryIcon(activity.category);
         const address = cleanAddress(activity.address);
-        const hasImages = images.length > 0;
-        const cardId = `activity-card-${String(activity.id || `${activity.dayNumber || ''}-${activity.startTime || ''}-${activity.name || ''}`).replace(/[^a-zA-Z0-9_-]/g, '-')}`;
-        const expenseSummary = formatExpenseSummary(activity.expenses, tripData.currency);
-        const hasDetails = hasImages || (activity.expenses && activity.expenses.length) || (activity.notes && activity.notes.length);
+        const expenses = activity.expenses || [];
+        const notes = activity.notes || [];
+        const description = activity.description || '';
+        const rowId = stopRowId(activity);
+        const cost = formatExpenseSummary(expenses, tripData.currency);
+        const hasDetails = images.length > 0 || expenses.length > 0 || notes.length > 0
+            || description.length > DESC_CLAMP_CHARS;
+        const pill = categoryLabel ? `<span class="cat-pill ${cls}">${escapeHtml(categoryLabel)}</span>` : '';
 
-        const mapsBtn = hasLocation(activity) ? `
-            <button type="button" class="maps-btn" onclick="openGoogleMaps(${activity.lat || 'null'}, ${activity.lng || 'null'}, '${escapeHtml(address).replace(/'/g, "\\'")}')">
-                ${ICON_MAPS}<span>Directions</span>
-            </button>
-        ` : '';
-        const expandBtn = hasDetails ? `
-            <button type="button" class="activity-expand-btn" aria-label="Show details" aria-expanded="false" aria-controls="${cardId}-details" onclick="toggleActivityDetails('${cardId}')">
-                ${ICON_CHEV_D}
-            </button>
-        ` : '';
+        const addressCell = hasLocation(activity) ? `
+            <button type="button" class="addr-link" data-lat="${escapeHtml(activity.lat || '')}" data-lng="${escapeHtml(activity.lng || '')}"
+                data-address="${escapeHtml(address)}" onclick="event.stopPropagation(); openMapsFromEl(this)"
+                aria-label="Open ${escapeHtml(activity.name)} in Google Maps">
+                ${ICON_PIN}<span>${escapeHtml(address || 'Open in Google Maps')}</span>
+            </button>` : '';
+
+        const details = hasDetails ? `
+            <tr class="detail-row" id="${rowId}-details" hidden>
+                <td colspan="8">
+                    ${description.length > DESC_CLAMP_CHARS ? `<div class="detail-block"><p class="detail-text">${escapeHtml(description)}</p></div>` : ''}
+                    ${images.length ? `
+                        <div class="detail-block">
+                            <div class="detail-head">${images.length} photo${images.length !== 1 ? 's' : ''}</div>
+                            <div class="photo-grid">${renderPhotoButtons(images, memories)}</div>
+                            ${renderMemoryNotes(memories)}
+                        </div>` : ''}
+                    ${expenses.length ? `
+                        <div class="detail-block">
+                            <div class="detail-head">Expenses</div>
+                            ${renderExpenseLines(expenses, tripData.currency)}
+                        </div>` : ''}
+                    ${notes.length ? `
+                        <div class="detail-block">
+                            <div class="detail-head">Notes</div>
+                            ${renderNoteLines(notes)}
+                        </div>` : ''}
+                </td>
+            </tr>` : '';
 
         return `
-            <article class="activity-card" id="${cardId}">
-                <div class="activity-body">
-                    <div class="activity-head">
-                        <span class="activity-icon ${cls}">${icon}</span>
-                        <div class="activity-head-text">
-                            <h3 class="activity-title">${escapeHtml(activity.name)}</h3>
-                            ${categoryLabel ? `<span class="activity-category">${escapeHtml(categoryLabel)}</span>` : ''}
-                        </div>
-                    </div>
-                    ${activity.description ? `<p class="activity-desc">${escapeHtml(activity.description)}</p>` : ''}
-                    ${address ? `<span class="activity-address">${ICON_PIN}<span>${escapeHtml(address)}</span></span>` : ''}
-                    ${(hasImages || expenseSummary || mapsBtn || expandBtn) ? `
-                        <div class="activity-compact-row">
-                            ${renderActivityThumbs(images, memories)}
-                            ${expenseSummary ? `<span class="activity-cost-chip">${ICON_EXPENSE}<span>${expenseSummary}</span></span>` : ''}
-                            ${(mapsBtn || expandBtn) ? `<span class="activity-actions">${mapsBtn}${expandBtn}</span>` : ''}
-                        </div>
-                    ` : ''}
-                    ${hasDetails ? `
-                        <div class="activity-more" id="${cardId}-details" hidden>
-                            ${hasImages ? `<div class="activity-media">${renderMedia(images, activity.id || cardId, memories)}</div>${renderMemoryNotes(memories)}` : ''}
-                            ${renderExpenses(activity.expenses, tripData.currency)}
-                            ${renderNotes(activity.notes)}
-                        </div>
-                    ` : ''}
-                </div>
-            </article>
+            <tr class="stop-row${hasDetails ? ' stop-row--toggle' : ''}" id="${rowId}"${hasDetails ? ` onclick="toggleStop('${rowId}')"` : ''}>
+                <td class="c-num">${number}</td>
+                <td class="c-time">${activity.startTime ? escapeHtml(formatTime(activity.startTime)) : ''}${activity.endTime ? `<span class="c-time-end">${escapeHtml(formatTime(activity.endTime))}</span>` : ''}</td>
+                <td class="c-name">
+                    <div class="stop-name">${escapeHtml(activity.name)}</div>
+                    ${pill ? `<span class="stop-cat-inline">${pill}</span>` : ''}
+                    ${description ? `<p class="stop-desc">${escapeHtml(description)}</p>` : ''}
+                </td>
+                <td class="c-cat">${pill}</td>
+                <td class="c-addr">${addressCell}</td>
+                <td class="c-photos">${images.length ? `<div class="thumbs">${renderPhotoButtons(images, memories, 3)}</div>` : ''}</td>
+                <td class="c-cost">${cost}</td>
+                <td class="c-act">${hasDetails ? `
+                    <button type="button" class="expand-btn" aria-label="Show details" aria-expanded="false"
+                        aria-controls="${rowId}-details" onclick="event.stopPropagation(); toggleStop('${rowId}')">${ICON_CHEV_D}</button>` : ''}</td>
+            </tr>
+            ${details}
         `;
     }
 
-    /* ============ route (continuous multi-day timeline) ============ */
-    function renderDayBlock(trip, dayNumber, activitiesByDay) {
-        const activities = activitiesByDay[dayNumber] || [];
+    function setStopOpen(row, open) {
+        const panel = document.getElementById(`${row.id}-details`);
+        const btn = row.querySelector('.expand-btn');
+        if (!panel) return;
+        panel.toggleAttribute('hidden', !open);
+        row.classList.toggle('is-open', open);
+        if (btn) {
+            btn.setAttribute('aria-expanded', String(open));
+            btn.setAttribute('aria-label', open ? 'Hide details' : 'Show details');
+        }
+    }
+
+    function toggleStop(rowId) {
+        const row = document.getElementById(rowId);
+        if (row) setStopOpen(row, !row.classList.contains('is-open'));
+    }
+
+    function toggleAllStops() {
+        const rows = Array.from(document.querySelectorAll('.stop-row--toggle'));
+        const open = rows.some(row => !row.classList.contains('is-open'));
+        rows.forEach(row => setStopOpen(row, open));
+        const label = document.getElementById('expand-all-label');
+        if (label) label.textContent = open ? 'Collapse all' : 'Expand all';
+    }
+
+    function dayExpenses(activities) {
+        return activities.reduce((all, a) => all.concat(a.expenses || []), []);
+    }
+
+    function renderDayBody(trip, dayNumber, activities) {
         const dayDate = getDateForDay(trip.startDate, dayNumber);
+        const dayTotal = formatExpenseSummary(dayExpenses(activities), trip.currency);
         return `
-            <section class="day-block reveal" id="day-${dayNumber}" data-day="${dayNumber}">
-                <div class="route-day-marker">
-                    <div class="route-day-dot">${dayNumber}</div>
-                    <div>
-                        <span class="route-day-label">Day ${dayNumber}</span>
-                        <span class="route-day-date">${formatDateShortFromDate(dayDate)}${activities.length ? `<span class="route-day-count">· ${activities.length} stop${activities.length !== 1 ? 's' : ''}</span>` : ''}</span>
-                    </div>
-                </div>
-                ${activities.length ? activities.map(a => `
-                    <div class="route-row">
-                        <div class="route-marker">
-                            ${a.startTime ? `<span class="route-time">${escapeHtml(formatTime(a.startTime))}</span>` : ''}
-                            <span class="route-dot"></span>
-                            ${a.endTime ? `<span class="route-time-end">${escapeHtml(formatTime(a.endTime))}</span>` : ''}
-                        </div>
-                        ${renderActivityCard(a)}
-                    </div>
-                `).join('') : `
-                    <div class="route-row">
-                        <div class="route-marker"><span class="route-dot route-dot--empty"></span></div>
-                        <div class="day-empty">No stops planned for this day yet.</div>
-                    </div>
-                `}
-            </section>
+            <tbody id="day-${dayNumber}" data-day="${dayNumber}">
+                <tr class="day-row">
+                    <td colspan="6">
+                        <span class="day-label">Day ${dayNumber}</span><span class="day-date">${formatDateShortFromDate(dayDate)}</span>${activities.length ? `<span class="day-count">${activities.length} stop${activities.length !== 1 ? 's' : ''}</span>` : ''}
+                    </td>
+                    <td class="day-total">${dayTotal}</td>
+                    <td class="c-fill"></td>
+                </tr>
+                ${activities.length
+                    ? activities.map((a, i) => renderStopRow(a, i + 1)).join('')
+                    : `<tr class="empty-row"><td colspan="8">No stops planned for this day yet.</td></tr>`}
+            </tbody>
+        `;
+    }
+
+    function tripExpenses(trip) {
+        return dayExpenses(trip.activities || []).concat(trip.expenses || []);
+    }
+
+    function renderSheet(trip, dayNumbers, activitiesByDay) {
+        const total = formatExpenseSummary(tripExpenses(trip), trip.currency);
+        const hasTripLevel = trip.expenses && trip.expenses.length > 0;
+        return `
+            <div class="sheet">
+                <table>
+                    <thead>
+                        <tr>
+                            <th class="c-num">#</th>
+                            <th class="c-time">Time</th>
+                            <th class="c-name">Stop</th>
+                            <th class="c-cat">Type</th>
+                            <th class="c-addr">Address</th>
+                            <th class="c-photos">Photos</th>
+                            <th class="c-cost">Cost</th>
+                            <th class="c-act"><span aria-hidden="true"></span></th>
+                        </tr>
+                    </thead>
+                    ${dayNumbers.map(day => renderDayBody(trip, day, activitiesByDay[day] || [])).join('')}
+                    ${total ? `
+                        <tfoot>
+                            <tr class="total-row">
+                                <td colspan="6">
+                                    <span class="total-label">Trip total</span>
+                                    ${hasTripLevel ? `<span class="total-note">All stops plus the trip expenses below</span>` : ''}
+                                </td>
+                                <td class="total-value">${total}</td>
+                                <td class="c-fill"></td>
+                            </tr>
+                        </tfoot>` : ''}
+                </table>
+            </div>
         `;
     }
 
     /* ============ page sections ============ */
-    function renderHero(trip, tripTitle, dayCount) {
+    function renderTopBar() {
         return `
-            <section class="hero">
-                ${trip.coverImageUrl
-                    ? `<img class="hero-img" src="${escapeHtml(trip.coverImageUrl)}" alt="">`
-                    : `<div class="hero-img hero-img--placeholder"></div>`}
-                <div class="hero-scrim"></div>
-                <button type="button" class="hero-back" onclick="goToList()" aria-label="Back to all trips">
-                    ${ICON_CHEV_L}<span>All trips</span>
-                </button>
-                <div class="hero-brand">${ICON_PIN_LOGO}<span>OnDetour</span></div>
-                <div class="hero-content">
-                    <h1 class="hero-title">${escapeHtml(tripTitle)}</h1>
-                    <span class="hero-dates">${formatDateRange(trip.startDate, trip.endDate)}</span>
+            <header class="topbar">
+                <div class="topbar-inner">
+                    <button type="button" class="topbar-back" onclick="goToList()" aria-label="Back to all trips">
+                        ${ICON_CHEV_L}<span>All trips</span>
+                    </button>
+                    <span class="brand">${BRAND_LOGO}<span>OnDetour</span></span>
+                    <span class="topbar-spacer"></span>
+                    ${APP_STORE_BTN}
+                </div>
+            </header>
+        `;
+    }
+
+    function renderTripHead(trip, tripTitle) {
+        const meta = [];
+        if (trip.routeSummary || trip.destination) meta.push(escapeHtml(trip.routeSummary || trip.destination));
+        meta.push(`${formatDateRange(trip.startDate, trip.endDate)} ${parseLocalDate(trip.endDate).getFullYear()}`);
+        if (trip.ownerName) {
+            meta.push(`<span class="trip-owner">${trip.ownerAvatarUrl ? `<img src="${escapeHtml(trip.ownerAvatarUrl)}" alt="">` : ''}<span>${escapeHtml(trip.ownerName)}</span></span>`);
+        }
+        return `
+            <section class="trip-head${trip.coverImageUrl ? '' : ' trip-head--no-cover'}">
+                ${trip.coverImageUrl ? `<div class="trip-cover"><img src="${escapeHtml(trip.coverImageUrl)}" alt=""></div>` : ''}
+                <div class="trip-info">
+                    <h1 class="trip-title">${escapeHtml(tripTitle)}</h1>
+                    <div class="trip-meta">${meta.join('<span class="sep">·</span>')}</div>
+                    ${trip.description ? `<p class="trip-desc">${escapeHtml(trip.description)}</p>` : ''}
                 </div>
             </section>
         `;
     }
 
-    function renderDayTabsBar(dayNumbers, startDate) {
+    function renderSummary(trip, dayCount, nights) {
+        const activityCount = (trip.activities || []).length || trip.totalActivities || 0;
+        const photoCount = trip.totalMemoryCount || getMemories(trip).length;
+        const total = formatExpenseSummary(tripExpenses(trip), trip.currency);
+        const cells = [
+            { label: 'Duration', value: `${dayCount} day${dayCount !== 1 ? 's' : ''} · ${nights} night${nights !== 1 ? 's' : ''}` },
+            { label: 'Stops', value: `${activityCount}` }
+        ];
+        if (trip.totalMembers) cells.push({ label: 'Travellers', value: `${trip.totalMembers}` });
+        if (photoCount) cells.push({ label: 'Photos', value: `${photoCount}` });
+        if (total) cells.push({ label: 'Total cost', value: total });
+        // An odd count leaves a hole in the two-column phone grid; the last cell fills it.
         return `
-            <nav class="day-tabs-bar" id="day-tabs-bar">
+            <div class="summary">
+                ${cells.map((c, i) => `
+                    <div class="summary-cell${cells.length % 2 && i === cells.length - 1 ? ' summary-cell--wide' : ''}">
+                        <span class="summary-label">${escapeHtml(c.label)}</span>
+                        <span class="summary-value">${escapeHtml(c.value)}</span>
+                    </div>
+                `).join('')}
+            </div>
+        `;
+    }
+
+    function renderSheetBar(dayNumbers, startDate) {
+        return `
+            <nav class="sheet-bar" id="day-tabs-bar">
                 <div class="day-tabs-scroll" id="day-tabs-scroll">
                     ${dayNumbers.map(day => {
                         const d = getDateForDay(startDate, day);
                         return `
                             <button type="button" class="day-tab" data-day="${day}" onclick="scrollToDay(${day})" aria-current="false">
-                                <span class="day-tab-num">Day ${day}</span>
-                                <span class="day-tab-date">${d.getDate()}/${d.getMonth() + 1}</span>
+                                <span>Day ${day}</span><span class="day-tab-date">${d.getDate()}/${d.getMonth() + 1}</span>
                             </button>
                         `;
                     }).join('')}
                 </div>
+                <div class="sheet-actions">
+                    <button type="button" class="chip-btn" onclick="toggleAllStops()" aria-label="Expand or collapse every stop">
+                        ${ICON_ROWS}<span class="chip-btn-label" id="expand-all-label">Expand all</span>
+                    </button>
+                    <button type="button" class="chip-btn" onclick="downloadCsv()" aria-label="Download the itinerary as a CSV file for Excel">
+                        ${ICON_DOWNLOAD}<span class="chip-btn-label">Excel (CSV)</span>
+                    </button>
+                </div>
             </nav>
-        `;
-    }
-
-    function renderStatsStrip(trip, dayCount, nights) {
-        const activityCount = (trip.activities || []).length || trip.totalActivities || 0;
-        const stats = [
-            { icon: '📅', value: `${dayCount} day${dayCount !== 1 ? 's' : ''} · ${nights} night${nights !== 1 ? 's' : ''}`, label: 'Duration' },
-            { icon: '🧭', value: `${activityCount}`, label: `Activit${activityCount !== 1 ? 'ies' : 'y'}` }
-        ];
-        if (trip.totalMembers) stats.push({ icon: '👥', value: `${trip.totalMembers}`, label: `Member${trip.totalMembers !== 1 ? 's' : ''}` });
-        return `
-            <div class="stats-strip">
-                ${stats.map(s => `
-                    <div class="stat-chip reveal">
-                        <span class="stat-chip-icon">${s.icon}</span>
-                        <span>
-                            <span class="stat-chip-value">${escapeHtml(s.value)}</span><br>
-                            <span class="stat-chip-label">${escapeHtml(s.label)}</span>
-                        </span>
-                    </div>
-                `).join('')}
-            </div>
-        `;
-    }
-
-    function renderAbout(trip) {
-        if (!trip.description) return '';
-        return `
-            <div class="about-card reveal">
-                <h3 class="card-eyebrow">About this trip</h3>
-                <p>${escapeHtml(trip.description)}</p>
-            </div>
         `;
     }
 
     function renderTripExtras(trip) {
         let html = '';
         if (trip.expenses && trip.expenses.length) {
-            html += `<div class="extra-card reveal">${renderExpenses(trip.expenses, trip.currency, 'TRIP BUDGET')}</div>`;
+            html += `
+                <section class="section-block">
+                    <h3 class="section-title">Trip expenses</h3>
+                    ${renderExpenseLines(trip.expenses, trip.currency)}
+                </section>`;
         }
         if (trip.notes && trip.notes.length) {
-            html += `<div class="extra-card reveal">${renderNotes(trip.notes, 'TRIP NOTES')}</div>`;
+            html += `
+                <section class="section-block">
+                    <h3 class="section-title">Trip notes</h3>
+                    ${renderNoteLines(trip.notes)}
+                </section>`;
         }
         return html;
     }
@@ -1515,11 +1446,13 @@
     function renderAppBanner() {
         return `
             <section class="app-banner reveal">
-                <span class="app-banner-badge">Available on iOS</span>
-                <h3>Plan your own Vietnam trip with OnDetour</h3>
-                <p>Build day-by-day itineraries, track expenses, and save memories — all from your iPhone.</p>
+                <div class="app-banner-text">
+                    <span class="app-banner-badge">Available on iOS</span>
+                    <h3>Plan your own Vietnam trip with OnDetour</h3>
+                    <p>Build day-by-day itineraries, track expenses, and save memories — all from your iPhone.</p>
+                    <p class="app-banner-note">Android coming soon</p>
+                </div>
                 ${APP_STORE_BTN}
-                <p class="app-banner-note">Android coming soon</p>
             </section>
         `;
     }
@@ -1527,7 +1460,7 @@
     function renderFooter(trip) {
         return `
             <footer class="share-footer">
-                <div class="footer-brand">${ICON_PIN_LOGO}<span>OnDetour</span></div>
+                <div class="footer-brand">${BRAND_LOGO}<span>OnDetour</span></div>
                 ${trip.ownerName ? `
                     <div class="footer-credit">
                         ${trip.ownerAvatarUrl ? `<img src="${escapeHtml(trip.ownerAvatarUrl)}" alt="">` : ''}
@@ -1542,7 +1475,7 @@
         return `
             <div class="sticky-app-bar" id="sticky-app-bar">
                 <div class="sticky-app-bar-inner">
-                    <span class="sticky-app-bar-icon">${ICON_PIN_LOGO}</span>
+                    <span class="sticky-app-bar-icon">${BRAND_LOGO}</span>
                     <div class="sticky-app-bar-text">
                         <strong>OnDetour</strong>
                         <span>Available on iOS</span>
@@ -1554,13 +1487,84 @@
         `;
     }
 
+    /* ============ Excel export ============ */
+    /*
+     * The itinerary as a CSV file. Every text cell comes from a traveller, so a
+     * cell that a spreadsheet would run as a formula (= + - @) is written as text.
+     */
+    function csvCell(value) {
+        if (value == null) return '';
+        if (typeof value === 'number') return String(value);
+        let text = String(value);
+        if (/^[=+\-@\t\r]/.test(text)) text = `'${text}`;
+        return /[",\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+    }
+
+    function toIsoDate(date) {
+        const pad = n => String(n).padStart(2, '0');
+        return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+    }
+
+    /** [amount, currency] for a spreadsheet: a number when one currency is involved. */
+    function csvCost(expenses, fallbackCurrency) {
+        const totals = {};
+        (expenses || []).forEach(e => {
+            const currency = e.currency || fallbackCurrency || 'USD';
+            totals[currency] = (totals[currency] || 0) + Number(e.amount || 0);
+        });
+        const currencies = Object.keys(totals);
+        if (!currencies.length) return ['', ''];
+        if (currencies.length === 1) return [totals[currencies[0]], currencies[0]];
+        return [currencies.map(c => `${totals[c]} ${c}`).join(' + '), ''];
+    }
+
+    function downloadCsv() {
+        const trip = tripData;
+        if (!trip) return;
+        const rows = [['Day', 'Date', 'Start', 'End', 'Stop', 'Type', 'Address', 'Description', 'Cost', 'Currency', 'Notes']];
+        const activitiesByDay = groupActivitiesByDay(trip.activities || []);
+        getDayNumbers(trip.startDate, trip.endDate).forEach(day => {
+            const date = toIsoDate(getDateForDay(trip.startDate, day));
+            (activitiesByDay[day] || []).forEach(a => {
+                const [cost, currency] = csvCost(a.expenses, trip.currency);
+                rows.push([
+                    day, date, formatTime(a.startTime), formatTime(a.endTime), a.name,
+                    getCategoryLabel(a.category) || '', cleanAddress(a.address), a.description || '',
+                    cost, currency, (a.notes || []).map(n => n.content).join(' | ')
+                ]);
+            });
+        });
+        (trip.expenses || []).forEach(e => {
+            rows.push(['', '', '', '', e.description || e.category || 'Expense', 'Trip expense', '', '',
+                Number(e.amount || 0), e.currency || trip.currency || '', '']);
+        });
+
+        // The BOM makes Excel read the file as UTF-8, so Vietnamese survives.
+        const csv = '﻿' + rows.map(row => row.map(csvCell).join(',')).join('\r\n');
+        const name = (trip.name || trip.destination || 'trip')
+            .normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[đĐ]/g, 'd')
+            .replace(/[^a-zA-Z0-9]+/g, '-').replace(/^-+|-+$/g, '').toLowerCase() || 'trip';
+        const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = `${name}.csv`;
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+    }
+
     /* ============ scroll spy + sticky-nav interactions ============ */
+    function stickyOffset() {
+        const topbar = document.querySelector('.topbar');
+        const bar = document.getElementById('day-tabs-bar');
+        return (topbar ? topbar.getBoundingClientRect().height : 0) + (bar ? bar.getBoundingClientRect().height : 0);
+    }
+
     function scrollToDay(day) {
         const section = document.getElementById(`day-${day}`);
-        const bar = document.getElementById('day-tabs-bar');
         if (!section) return;
-        const barHeight = bar ? bar.getBoundingClientRect().height : 0;
-        const top = section.getBoundingClientRect().top + window.scrollY - barHeight - 10;
+        const top = section.getBoundingClientRect().top + window.scrollY - stickyOffset();
         window.scrollTo({ top: Math.max(0, top), behavior: REDUCE_MOTION ? 'auto' : 'smooth' });
         setActiveDay(day);
     }
@@ -1583,16 +1587,6 @@
             entries.forEach(entry => { if (entry.isIntersecting) setActiveDay(Number(entry.target.dataset.day)); });
         }, { rootMargin: '-42% 0px -52% 0px', threshold: 0 });
         sections.forEach(s => observer.observe(s));
-    }
-
-    function initStickyBarShadow() {
-        const bar = document.getElementById('day-tabs-bar');
-        if (!bar) return;
-        const sentinel = document.createElement('div');
-        sentinel.style.cssText = 'position:absolute;height:1px;width:1px;';
-        bar.parentNode.insertBefore(sentinel, bar);
-        const observer = new IntersectionObserver(([entry]) => bar.classList.toggle('is-stuck', !entry.isIntersecting), { threshold: 1, rootMargin: '-1px 0px 0px 0px' });
-        observer.observe(sentinel);
     }
 
     function initReveal() {
@@ -1631,21 +1625,19 @@
         const dayNumbers = getDayNumbers(trip.startDate, trip.endDate);
         const dayCount = getDayCount(trip.startDate, trip.endDate);
         const nights = getNightCount(dayCount);
-        const tripTitle = trip.destination ? `${trip.destination} ${parseLocalDate(trip.startDate).getFullYear()}` : trip.name;
+        const tripTitle = trip.name || getTripTitle(trip);
         activeDay = dayNumbers[0];
 
         document.title = `${tripTitle} | OnDetour`;
 
         content.innerHTML = `
-            ${renderHero(trip, tripTitle, dayCount)}
-            ${renderDayTabsBar(dayNumbers, trip.startDate)}
+            ${renderTopBar()}
             <main class="page-shell">
-                ${renderStatsStrip(trip, dayCount, nights)}
-                ${renderAbout(trip)}
+                ${renderTripHead(trip, tripTitle)}
+                ${renderSummary(trip, dayCount, nights)}
                 <div id="track-section"></div>
-                <div class="route">
-                    ${dayNumbers.map(day => renderDayBlock(trip, day, activitiesByDay)).join('')}
-                </div>
+                ${renderSheetBar(dayNumbers, trip.startDate)}
+                ${renderSheet(trip, dayNumbers, activitiesByDay)}
                 ${renderTripExtras(trip)}
                 ${renderAppBanner()}
                 ${renderFooter(trip)}
@@ -1660,9 +1652,7 @@
         if (firstTab) { firstTab.classList.add('day-tab--active'); firstTab.setAttribute('aria-current', 'true'); }
 
         initScrollSpy(dayNumbers);
-        initStickyBarShadow();
         initReveal();
-        initCarouselSwipe();
     }
 
     /* ============ fetch ============ */
@@ -1759,8 +1749,8 @@
         });
 
         return `
-            <div class="about-card">
-                <h3 class="card-eyebrow">Đường đi</h3>
+            <div class="section-block">
+                <h3 class="section-title">Recorded route</h3>
                 <svg class="track-map" viewBox="0 0 ${width} ${height}" role="img" aria-label="Recorded route">${paths}</svg>
                 <div class="track-legend">${legend}</div>
             </div>

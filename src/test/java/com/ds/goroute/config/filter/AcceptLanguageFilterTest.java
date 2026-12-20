@@ -36,7 +36,8 @@ class AcceptLanguageFilterTest {
             "ru | ru",
             "hi-IN | hi",
             "nl-NL | en",
-            "ar | en",
+            "ar | ar",
+            "sv-SE | en",
             "* | en"
     })
     void normalisesTheFirstTag(String header, String expected) {

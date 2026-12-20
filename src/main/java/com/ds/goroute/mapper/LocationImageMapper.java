@@ -49,6 +49,17 @@ public interface LocationImageMapper {
     @Select("SELECT id FROM location_images WHERE kind = 'COUNTRY' AND country_code = #{countryCode}")
     UUID selectCountryId(@Param("countryCode") String countryCode);
 
+    /** The travel regions under one country row, most important first. */
+    @Select("""
+        SELECT id, kind, country_code, parent_id, full_address, latitude, longitude, priority, coverage_radius_km
+        FROM location_images
+        WHERE kind = 'REGION' AND parent_id = #{countryId}
+          AND latitude IS NOT NULL AND longitude IS NOT NULL
+        ORDER BY priority DESC, id
+        LIMIT 50
+        """)
+    List<LocationImage> selectRegionsOfCountry(@Param("countryId") UUID countryId);
+
     /**
      * The tourist area a point belongs to: an area that lists the point's ward first, otherwise
      * the nearest area whose own coverage radius reaches it (V163/V170). Null outside every area.

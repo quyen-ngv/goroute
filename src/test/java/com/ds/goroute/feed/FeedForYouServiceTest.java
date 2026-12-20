@@ -197,6 +197,19 @@ class FeedForYouServiceTest {
     }
 
     @Test
+    void aRefreshDoesNotLeadWithThePostsTheLastOneServed() {
+        pool = checkins(150);
+        org.springframework.test.util.ReflectionTestUtils.setField(
+                service, "servedMemory", new com.ds.goroute.feed.session.FeedServedMemory());
+
+        List<UUID> firstVisit = ids(page(null, 20));
+        List<UUID> refreshed = ids(page(null, 20));
+
+        // The app reported none of them as seen; the server still remembers serving them.
+        assertThat(refreshed).hasSize(20).doesNotContainAnyElementsOf(firstVisit);
+    }
+
+    @Test
     void aPostSeenOnceGoesDownTheList() {
         pool = checkins(150);
         FeedItemRow seenOnce = pool.get(0);

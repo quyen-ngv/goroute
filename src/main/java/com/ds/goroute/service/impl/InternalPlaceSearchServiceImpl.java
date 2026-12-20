@@ -40,8 +40,11 @@ import java.util.stream.Collectors;
 @Slf4j
 public class InternalPlaceSearchServiceImpl implements InternalPlaceSearchService {
 
-    /** How many name hits the catalogue is asked for before the name check below. */
-    private static final int CATALOGUE_SEARCH_SIZE = 5;
+    /**
+     * How many name hits the catalogue is asked for before the name and area checks below; a
+     * chain has many branches of one name, and the one in the right city may not be first.
+     */
+    private static final int CATALOGUE_SEARCH_SIZE = 15;
 
     private final PlaceSearchIndexService placeSearchIndexService;
     private final PlaceRepository placeRepository;
@@ -51,15 +54,45 @@ public class InternalPlaceSearchServiceImpl implements InternalPlaceSearchServic
     public InternalPlaceSearchResponse search(InternalPlaceSearchRequest request) {
         String query = request.getQuery().trim();
         String name = request.getName() == null || request.getName().isBlank() ? query : request.getName().trim();
-        List<InternalPlaceSearchResponse.Candidate> catalogue = catalogue(name, request.getLimit());
-        if (!catalogue.isEmpty()) {
-            return response(query, "CATALOG", catalogue);
+        List<String> areas = areas(request.getAreaHints());
+        if (!Boolean.TRUE.equals(request.getSkipCatalog())) {
+            List<InternalPlaceSearchResponse.Candidate> catalogue = catalogue(name, request.getLimit(), areas);
+            if (!catalogue.isEmpty()) {
+                return response(query, "CATALOG", catalogue);
+            }
         }
-        return response(query, PlaceLookupProviderType.MAPBOX.name(), mapbox(query, request.getLimit()));
+        return response(query, PlaceLookupProviderType.MAPBOX.name(), mapbox(query, request.getLimit(), areas));
     }
 
-    /** ACTIVE catalogue places whose name is the asked name, or contains it, accents ignored. */
-    private List<InternalPlaceSearchResponse.Candidate> catalogue(String name, int limit) {
+    /** The area hints as normalized phrases padded with spaces, ready for a whole-word check. */
+    private static List<String> areas(List<String> hints) {
+        if (hints == null) {
+            return List.of();
+        }
+        return hints.stream()
+                .map(MapText::normalize)
+                .filter(hint -> !hint.isEmpty())
+                .map(hint -> " " + hint + " ")
+                .distinct()
+                .toList();
+    }
+
+    /** Whether {@code address} names one of {@code areas}; true when there are no areas to check. */
+    private static boolean inArea(String address, List<String> areas) {
+        if (areas.isEmpty()) {
+            return true;
+        }
+        String normalized = " " + MapText.normalize(address) + " ";
+        return areas.stream().anyMatch(normalized::contains);
+    }
+
+    /**
+     * ACTIVE catalogue places whose name is the asked name, or contains it, accents ignored, and
+     * whose address is in one of {@code areas} when the caller named any. A same-named place
+     * elsewhere is not returned: the caller then asks the map provider, and the pin it finds is
+     * still linked to a catalogue place at that spot afterwards.
+     */
+    private List<InternalPlaceSearchResponse.Candidate> catalogue(String name, int limit, List<String> areas) {
         List<UUID> ids;
         try {
             ids = placeSearchIndexService.searchPlaceIdsByName(name, null, false, 0, CATALOGUE_SEARCH_SIZE);
@@ -76,7 +109,8 @@ public class InternalPlaceSearchServiceImpl implements InternalPlaceSearchServic
         for (UUID id : ids) {
             Place place = byId.get(id);
             if (place == null || place.getLatitude() == null || place.getLongitude() == null
-                    || !sameName(name, place.getTitle())) {
+                    || !sameName(name, place.getTitle())
+                    || !inArea(place.getAddress(), areas)) {
                 continue;
             }
             candidates.add(InternalPlaceSearchResponse.Candidate.builder()
@@ -98,7 +132,8 @@ public class InternalPlaceSearchServiceImpl implements InternalPlaceSearchServic
         return candidates;
     }
 
-    private List<InternalPlaceSearchResponse.Candidate> mapbox(String query, int limit) {
+    /** Mapbox's answers, the ones whose address is in one of {@code areas} first. */
+    private List<InternalPlaceSearchResponse.Candidate> mapbox(String query, int limit, List<String> areas) {
         PlaceLookupProvider mapbox = placeLookupProviders.get(PlaceLookupProviderType.MAPBOX);
         if (!mapbox.isAvailable()) {
             throw new BusinessException(ErrorConstant.INTERNAL_SERVER_ERROR,
@@ -111,6 +146,12 @@ public class InternalPlaceSearchServiceImpl implements InternalPlaceSearchServic
             log.warn("Mapbox place search failed for the social worker: {}", e.getMessage());
             throw new BusinessException(ErrorConstant.INTERNAL_SERVER_ERROR,
                     "Mapbox place search failed", HttpStatus.BAD_GATEWAY);
+        }
+        if (!areas.isEmpty()) {
+            // Stable: within each half Mapbox's own order stays.
+            List<PlaceHit> ordered = new ArrayList<>(hits);
+            ordered.sort(java.util.Comparator.comparing((PlaceHit hit) -> !inArea(hit.address(), areas)));
+            hits = ordered;
         }
         List<InternalPlaceSearchResponse.Candidate> candidates = new ArrayList<>();
         for (PlaceHit hit : hits) {

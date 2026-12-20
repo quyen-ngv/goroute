@@ -257,6 +257,8 @@ public class AssistantTripSnapshots {
         if (activity.getEndTime() != null) row.put("end", activity.getEndTime().format(TIME));
         if (activity.getCategory() != null) row.put("category", activity.getCategory());
         if (Boolean.TRUE.equals(activity.getIsAccommodation())) row.put("stay", true);
+        if (activity.getDoneAt() != null) row.put("done", true);
+        if (Boolean.TRUE.equals(activity.getIsPinned())) row.put("pinned", true);
         if (activity.getEndDayNumber() != null && !activity.getEndDayNumber().equals(activity.getDayNumber())) {
             row.put("untilDay", activity.getEndDayNumber());
         }

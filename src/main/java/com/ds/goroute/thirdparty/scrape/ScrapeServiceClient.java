@@ -10,6 +10,7 @@ import org.springframework.web.client.RestClientResponseException;
 import org.springframework.web.client.RestTemplate;
 import org.springframework.web.util.UriComponentsBuilder;
 
+import java.math.BigDecimal;
 import java.net.URI;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -61,6 +62,32 @@ private String apiKey;
             return response.getBody();
         } catch (Exception e) {
             log.warn("Place search failed for query {}: {}", query, e.getMessage(), e);
+            return null;
+        }
+    }
+
+    /**
+     * Google Maps places for a name near a point, from the scraper's plain HTTP search (about a
+     * second, no browser). {@code httpOnly} makes the scraper answer an empty list when Google
+     * refuses or finds nothing. Null when the scraper itself could not be reached or answered
+     * with an error: the caller treats that as "no answer", never as a failure of its own request.
+     */
+    public ScrapePlaceSearchResponse searchPlacesNear(String query, BigDecimal latitude, BigDecimal longitude,
+                                                      int zoom, int limit) {
+        URI url = UriComponentsBuilder.fromHttpUrl(baseUrl + "/api/v1/places/search")
+                .queryParam("query", query)
+                .queryParam("latitude", latitude)
+                .queryParam("longitude", longitude)
+                .queryParam("zoom", zoom)
+                .queryParam("limit", limit)
+                .queryParam("httpOnly", true)
+                .build()
+                .encode()
+                .toUri();
+        try {
+            return restTemplate.getForEntity(url, ScrapePlaceSearchResponse.class).getBody();
+        } catch (Exception e) {
+            log.warn("Google Maps place search failed: {}", e.getClass().getSimpleName());
             return null;
         }
     }

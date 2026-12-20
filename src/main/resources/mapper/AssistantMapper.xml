@@ -202,6 +202,17 @@
         WHERE id = #{id} AND status = 'PENDING'
     </update>
 
+    <!-- OPTIMIZE_PLAN keeps what applying changed, so it can be undone. -->
+    <update id="updateProposalPayload">
+        UPDATE assistant_proposals SET payload = CAST(#{payload} AS jsonb) WHERE id = #{id}
+    </update>
+
+    <update id="undoProposal">
+        UPDATE assistant_proposals
+        SET status = 'UNDONE', resolved_by = #{undoneBy}, resolved_at = #{undoneAt}
+        WHERE id = #{id} AND status = 'APPLIED'
+    </update>
+
     <!-- Bounded by the history window: a few dozen message ids, one plan card each. -->
     <select id="findPlanProposalsOfMessages" resultMap="ProposalMap">
         SELECT <include refid="ProposalColumns"/>

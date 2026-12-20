@@ -12,6 +12,7 @@
         <result property="excerpt" column="excerpt"/>
         <result property="body" column="body"/>
         <result property="coverMediaId" column="cover_media_id"/>
+        <result property="featuredMediaIds" column="featured_media_ids"/>
         <result property="tripId" column="trip_id"/>
         <result property="status" column="status"/>
         <result property="visibility" column="visibility"/>
@@ -43,7 +44,7 @@
 
     <!-- The body is the one large column; lists leave it out (the list contract sends body = null). -->
     <sql id="listColumns">
-        id, user_id, post_type, title, excerpt, cover_media_id, trip_id, status, visibility,
+        id, user_id, post_type, title, excerpt, cover_media_id, featured_media_ids, trip_id, status, visibility,
         published_at, like_count, read_minutes, is_removed, edited_at, created_by, updated_by,
         version, created_at, updated_at
     </sql>
@@ -106,6 +107,7 @@
             excerpt = #{excerpt,jdbcType=VARCHAR},
             body = #{body},
             cover_media_id = #{coverMediaId,jdbcType=OTHER},
+            featured_media_ids = COALESCE(#{featuredMediaIds,jdbcType=VARCHAR}, featured_media_ids),
             visibility = #{visibility},
             read_minutes = #{readMinutes},
             edited_at = #{editedAt,jdbcType=TIMESTAMP},

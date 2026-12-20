@@ -104,6 +104,26 @@ public class PostEditor {
         return post;
     }
 
+    /** How many photos a post may show on its Feed card instead of the cover. */
+    public static final int MAX_FEATURED_MEDIA = 3;
+
+    /** The post's featured photos, in the author's order (V303). */
+    public static List<UUID> featuredMediaIds(Post post) {
+        String raw = post.getFeaturedMediaIds();
+        if (raw == null || raw.isBlank()) {
+            return List.of();
+        }
+        List<UUID> ids = new java.util.ArrayList<>();
+        for (String part : raw.split(",")) {
+            try {
+                ids.add(UUID.fromString(part.trim()));
+            } catch (IllegalArgumentException ignored) {
+                // A hand-edited row: skip what is not an id.
+            }
+        }
+        return ids;
+    }
+
     /** The editor's save. A stale {@code expectedVersion} changes nothing and answers 409. */
     public void update(Post post, UpdatePostRequest request, UUID actorId) {
         String body = request.getBody() == null ? "" : request.getBody();
@@ -120,6 +140,18 @@ public class PostEditor {
             throw new BusinessException(ErrorConstant.POST_INVALID_MEDIA_REF,
                     "The cover must be one of this post's photos or videos");
         }
+        String featured = null;
+        if (request.getFeaturedMediaIds() != null) {
+            List<UUID> picked = request.getFeaturedMediaIds().stream()
+                    .filter(Objects::nonNull)
+                    .distinct()
+                    .toList();
+            if (picked.size() > MAX_FEATURED_MEDIA || !liveMediaIds.containsAll(picked)) {
+                throw new BusinessException(ErrorConstant.POST_INVALID_MEDIA_REF,
+                        "Featured photos must be at most " + MAX_FEATURED_MEDIA + " of this post's own");
+            }
+            featured = picked.stream().map(UUID::toString).collect(Collectors.joining(","));
+        }
         List<UUID> placeIds = placesOf(post, body, request.getPlaceIds());
 
         String excerpt = request.getExcerpt() == null || request.getExcerpt().isBlank()
@@ -129,6 +161,7 @@ public class PostEditor {
         post.setExcerpt(excerpt);
         post.setBody(body);
         post.setCoverMediaId(request.getCoverMediaId());
+        post.setFeaturedMediaIds(featured);
         if (request.getVisibility() != null) {
             post.setVisibility(request.getVisibility());
         }
@@ -244,7 +277,8 @@ public class PostEditor {
                 .filter(found -> post.getId().equals(found.getPostId()))
                 .orElseThrow(() -> new BusinessException(ErrorConstant.NOT_FOUND, "Media not found"));
         if (PostMarkdown.referencedMediaIds(post.getBody()).contains(media.getId())
-                || media.getId().equals(post.getCoverMediaId())) {
+                || media.getId().equals(post.getCoverMediaId())
+                || featuredMediaIds(post).contains(media.getId())) {
             throw new BusinessException(ErrorConstant.POST_MEDIA_IN_USE,
                     "This photo or video is still used by the post");
         }

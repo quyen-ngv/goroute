@@ -26,6 +26,8 @@ public class Post {
     /** Markdown. Left out of list queries, which leave this null. */
     private String body;
     private UUID coverMediaId;
+    /** Comma-separated media ids shown on the Feed card instead of the cover; empty for none (V303). */
+    private String featuredMediaIds;
     private UUID tripId;
     private PostStatus status;
     private ContentVisibility visibility;

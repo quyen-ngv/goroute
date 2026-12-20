@@ -226,6 +226,11 @@ public class ActivityRepositoryImpl implements ActivityRepository {
     }
 
     @Override
+    public int fillMissingLocation(UUID activityId, String address, BigDecimal lat, BigDecimal lng) {
+        return activityMapper.fillMissingLocation(activityId, address, lat, lng);
+    }
+
+    @Override
     public int assignMapPlace(UUID tripId, UUID activityId, BigDecimal lat, BigDecimal lng, String mapboxId) {
         Activity before = activityMapper.selectById(activityId);
         int changed = activityMapper.assignMapPlace(activityId, tripId, lat, lng, mapboxId);
