@@ -42,6 +42,8 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -162,7 +164,7 @@ class TripServiceImplFollowingTripsTest {
         Trip ownTrip = trip(viewerId, null, LocalDateTime.of(2026, 9, 1, 8, 0));
         when(tripRepository.searchPublicTripRanking(any(), any(), any(), anyInt(), anyInt()))
                 .thenReturn(List.of(new TripRankRow(ownTrip.getId(), viewerId)));
-        when(tripRepository.findPublicByIds(List.of(ownTrip.getId()))).thenReturn(List.of(ownTrip));
+        when(tripRepository.findPublicByIds(eq(List.of(ownTrip.getId())), isNull(), any())).thenReturn(List.of(ownTrip));
 
         PublicTripResponse summary = service.searchPublicTrips(null, null, null, null, null, true, null,
                 false, false, null, 0, 20, viewerId, null).get(0);

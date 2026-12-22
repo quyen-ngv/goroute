@@ -1,14 +1,18 @@
 package com.ds.goroute.service.assistant;
 
 import com.ds.goroute.entity.Activity;
+import com.ds.goroute.entity.Place;
+import com.ds.goroute.entity.PlaceTranslation;
 import com.ds.goroute.entity.Trip;
 import com.ds.goroute.entity.TripDestination;
 import com.ds.goroute.entity.TripMember;
 import com.ds.goroute.entity.User;
 import com.ds.goroute.repository.ActivityRepository;
+import com.ds.goroute.repository.PlaceRepository;
 import com.ds.goroute.repository.TripDestinationRepository;
 import com.ds.goroute.repository.TripMemberRepository;
 import com.ds.goroute.repository.UserRepository;
+import com.ds.goroute.service.PlaceTranslationService;
 import com.ds.goroute.type.MemberRole;
 import com.ds.goroute.type.MemberStatus;
 import lombok.RequiredArgsConstructor;
@@ -47,8 +51,13 @@ public class AssistantTripSnapshots {
     private final TripDestinationRepository destinations;
     private final TripMemberRepository members;
     private final UserRepository users;
+    private final PlaceRepository places;
 
-    public Map<String, Object> snapshot(Trip trip) {
+    /**
+     * @param locale the asker's app language: a stop whose name was copied from its catalogue
+     *               place is named in it, as the trip screen shows it; null keeps stored names
+     */
+    public Map<String, Object> snapshot(Trip trip, String locale) {
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("id", trip.getId());
         out.put("name", trip.getName());
@@ -65,8 +74,9 @@ public class AssistantTripSnapshots {
                     "currency", trip.getCurrency() == null ? "VND" : trip.getCurrency()));
         }
         List<Activity> all = activitiesOf(trip);
-        out.put("days", dayRows(trip, all));
-        List<Map<String, Object>> outside = outsideRows(trip, all);
+        Map<UUID, String> names = locale == null ? Map.of() : localizedNames(all, locale);
+        out.put("days", dayRows(trip, all, names));
+        List<Map<String, Object>> outside = outsideRows(trip, all, names);
         if (!outside.isEmpty()) out.put("outsideDays", outside);
         return out;
     }
@@ -198,7 +208,35 @@ public class AssistantTripSnapshots {
         return rows;
     }
 
-    private List<Map<String, Object>> dayRows(Trip trip, List<Activity> all) {
+    /**
+     * Activity id → the name to show for stops whose name is still their catalogue place's name
+     * (title or a translation), in {@code locale}; see {@link PlaceTranslationService#localizedCopy}.
+     */
+    private Map<UUID, String> localizedNames(List<Activity> all, String locale) {
+        Map<UUID, UUID> placeOf = new LinkedHashMap<>();
+        for (Activity activity : all) {
+            UUID placeId = catalogueId(activity);
+            if (placeId != null) placeOf.put(activity.getId(), placeId);
+        }
+        if (placeOf.isEmpty() || places == null) return Map.of();
+        Map<UUID, List<PlaceTranslation>> translations = AssistantPlaceNames.translations(places, placeOf.values());
+        if (translations.isEmpty()) return Map.of();
+        Map<UUID, String> titles = new HashMap<>();
+        for (Place place : places.findByIds(new ArrayList<>(translations.keySet()))) {
+            titles.put(place.getId(), place.getTitle());
+        }
+        Map<UUID, String> out = new HashMap<>();
+        for (Activity activity : all) {
+            UUID placeId = placeOf.get(activity.getId());
+            if (placeId == null || !translations.containsKey(placeId)) continue;
+            String name = PlaceTranslationService.localizedCopy(activity.getName(), titles.get(placeId),
+                    translations.get(placeId), locale);
+            if (name != null) out.put(activity.getId(), name);
+        }
+        return out;
+    }
+
+    private List<Map<String, Object>> dayRows(Trip trip, List<Activity> all, Map<UUID, String> names) {
         int days = Math.min(dayCount(trip), MAX_DAYS);
         Map<Integer, List<Activity>> byDay = new LinkedHashMap<>();
         for (Activity activity : all) {
@@ -212,7 +250,7 @@ public class AssistantTripSnapshots {
             dateOfDay(trip, day).ifPresent(date -> row.put("date", date));
             List<Map<String, Object>> items = new ArrayList<>();
             for (Activity activity : sorted(byDay.getOrDefault(day, List.of()))) {
-                items.add(activityRow(activity));
+                items.add(activityRow(activity, names));
             }
             row.put("activities", items);
             rows.add(row);
@@ -224,7 +262,7 @@ public class AssistantTripSnapshots {
      * Activities dated before the first day or after the last (a bus taken the day before), with
      * their date. They are kept by date when days change; MOVE puts one into the trip, REMOVE drops it.
      */
-    private List<Map<String, Object>> outsideRows(Trip trip, List<Activity> all) {
+    private List<Map<String, Object>> outsideRows(Trip trip, List<Activity> all, Map<UUID, String> names) {
         int days = dayCount(trip);
         List<Activity> outside = all.stream()
                 .filter(a -> a.getDayNumber() != null && (a.getDayNumber() < 1 || a.getDayNumber() > days))
@@ -233,7 +271,7 @@ public class AssistantTripSnapshots {
                 .toList();
         List<Map<String, Object>> rows = new ArrayList<>();
         for (Activity activity : outside) {
-            Map<String, Object> row = activityRow(activity);
+            Map<String, Object> row = activityRow(activity, names);
             row.put("day", activity.getDayNumber());
             dateOfDay(trip, activity.getDayNumber()).ifPresent(date -> row.put("date", date));
             row.put("when", activity.getDayNumber() < 1 ? "BEFORE_TRIP" : "AFTER_TRIP");
@@ -249,15 +287,14 @@ public class AssistantTripSnapshots {
                 .toList();
     }
 
-    private static Map<String, Object> activityRow(Activity activity) {
+    private static Map<String, Object> activityRow(Activity activity, Map<UUID, String> names) {
         Map<String, Object> row = new LinkedHashMap<>();
         row.put("id", activity.getId());
-        row.put("name", activity.getName());
+        row.put("name", names.getOrDefault(activity.getId(), activity.getName()));
         if (activity.getStartTime() != null) row.put("start", activity.getStartTime().format(TIME));
         if (activity.getEndTime() != null) row.put("end", activity.getEndTime().format(TIME));
         if (activity.getCategory() != null) row.put("category", activity.getCategory());
         if (Boolean.TRUE.equals(activity.getIsAccommodation())) row.put("stay", true);
-        if (activity.getDoneAt() != null) row.put("done", true);
         if (Boolean.TRUE.equals(activity.getIsPinned())) row.put("pinned", true);
         if (activity.getEndDayNumber() != null && !activity.getEndDayNumber().equals(activity.getDayNumber())) {
             row.put("untilDay", activity.getEndDayNumber());

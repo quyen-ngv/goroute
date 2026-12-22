@@ -36,6 +36,9 @@ public class PublicProfileServiceImpl implements PublicProfileService {
     private final UserCheckinService checkinService;
     private final TripRepository tripRepository;
     private final ContentModerationService contentModerationService;
+    /** The activities-per-day rule of public trip lists; optional so the hand-built test service keeps its constructor. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.ds.goroute.service.trip.FeedTripRulesProvider feedTripRulesProvider;
 
     @Override
     @Transactional(readOnly = true)
@@ -62,7 +65,8 @@ public class PublicProfileServiceImpl implements PublicProfileService {
     @Override
     @Transactional(readOnly = true)
     public List<PublicProfileTripResponse> getTrips(String username, int page, int size) {
-        List<Trip> trips = tripRepository.findPublicTripsByOwnerId(requireUser(username).getId());
+        List<Trip> trips = tripRepository.findPublicTripsByOwnerId(requireUser(username).getId(),
+                feedTripRulesProvider == null ? null : feedTripRulesProvider.listing());
         Set<UUID> takenDown = contentModerationService.takenDownIds(
                 ModeratedContentType.TRIP, trips.stream().map(Trip::getId).toList());
         return trips.stream()

@@ -260,6 +260,8 @@ public class PostResponseAssembler {
                 .url(media.getUrl())
                 .thumbnailUrl(media.getThumbnailUrl())
                 .durationSeconds(media.getDurationSeconds())
+                .width(media.getWidth())
+                .height(media.getHeight())
                 .caption(media.getCaption())
                 .build();
     }

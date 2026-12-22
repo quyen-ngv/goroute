@@ -40,7 +40,16 @@ public interface TripRepository {
                                               int offset);
 
     /** The trips among {@code ids} that are still public, live and not taken down. */
-    List<Trip> findPublicByIds(List<UUID> ids);
+    default List<Trip> findPublicByIds(List<UUID> ids) {
+        return findPublicByIds(ids, null, null);
+    }
+
+    /**
+     * {@link #findPublicByIds(List)} for a list shown to {@code viewerId}: with {@code rules}
+     * (the listing rule) other people's trips with too few activities are left out too; the
+     * viewer's own and joined trips always pass.
+     */
+    List<Trip> findPublicByIds(List<UUID> ids, FeedTripRules rules, UUID viewerId);
 
     /**
      * Live PUBLIC and SHARED trips for the admin console, most recently shared first.
@@ -75,7 +84,7 @@ public interface TripRepository {
      * Ids of the public trips that have the catalogue place {@code placeId} in their
      * itinerary, most recently shared first.
      */
-    List<UUID> findPublicTripIdsByPlace(UUID placeId, int limit, int offset);
+    List<UUID> findPublicTripIdsByPlace(UUID placeId, FeedTripRules rules, int limit, int offset);
 
     void incrementViewCount(UUID id);
     
@@ -85,9 +94,10 @@ public interface TripRepository {
 
     Optional<Trip> findMostRecentByUserId(UUID userId);
 
-    List<Trip> findPublicTripsByOwnerId(UUID ownerId);
+    /** Someone's public trips as other people see them; {@code rules} is the listing rule, may be null. */
+    List<Trip> findPublicTripsByOwnerId(UUID ownerId, FeedTripRules rules);
 
-    int countPublicTripsByOwnerId(UUID ownerId);
+    int countPublicTripsByOwnerId(UUID ownerId, FeedTripRules rules);
 
     int countTripsByOwnerId(UUID ownerId);
 

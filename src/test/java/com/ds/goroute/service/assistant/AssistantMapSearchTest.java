@@ -57,7 +57,7 @@ class AssistantMapSearchTest {
     void goongHitsTakeTheirCoordinatesFromDetailsForTheFirstThreeOnly() {
         for (int i = 1; i <= 5; i++) goong.hits.add(hit("g-" + i, "Lẩu bò " + i));
 
-        AssistantMapSearch.Result result = search.search(USER, "  lẩu bò Ban Công  ", LAT, LNG, 15, 30, List.of());
+        AssistantMapSearch.Result result = search.search(USER, "  lẩu bò Ban Công  ", LAT, LNG, 15, 30, List.of(), "vi");
 
         assertThat(result.provider()).isEqualTo(PlaceLookupProviderType.GOONG);
         assertThat(result.places()).extracting(AssistantMapPlace::providerPlaceId).containsExactly("g-1", "g-2", "g-3");
@@ -74,7 +74,7 @@ class AssistantMapSearchTest {
         Place same = Place.builder().id(UUID.randomUUID()).title("Lẩu bò Ban Công")
                 .latitude(new BigDecimal("21.0400")).longitude(new BigDecimal("105.8100")).build();
 
-        AssistantMapSearch.Result result = search.search(USER, "lẩu bò", LAT, LNG, 15, 30, List.of(same));
+        AssistantMapSearch.Result result = search.search(USER, "lẩu bò", LAT, LNG, 15, 30, List.of(same), "vi");
 
         assertThat(result.places()).extracting(AssistantMapPlace::name).containsExactly("Bún chả Hương Liên");
     }
@@ -83,7 +83,7 @@ class AssistantMapSearchTest {
     void aProviderFailureMeansNoMapRowsAndIsNotCached() {
         goong.failSearch = true;
 
-        AssistantMapSearch.Result result = search.search(USER, "lẩu bò", LAT, LNG, 15, 30, List.of());
+        AssistantMapSearch.Result result = search.search(USER, "lẩu bò", LAT, LNG, 15, 30, List.of(), "vi");
 
         assertThat(result.places()).isEmpty();
         verify(cache, never()).save(any(), any(), any(), any(), any());
@@ -94,7 +94,7 @@ class AssistantMapSearchTest {
         when(cache.find(anyString(), any())).thenReturn(Optional.of(
                 "[{\"provider\":\"GOONG\",\"providerPlaceId\":\"g-9\",\"name\":\"Lẩu bò 9\",\"lat\":\"21.031\",\"lng\":\"105.801\"}]"));
 
-        AssistantMapSearch.Result result = search.search(USER, "lẩu bò", LAT, LNG, 15, 30, List.of());
+        AssistantMapSearch.Result result = search.search(USER, "lẩu bò", LAT, LNG, 15, 30, List.of(), "vi");
 
         assertThat(result.places()).extracting(AssistantMapPlace::providerPlaceId).containsExactly("g-9");
         assertThat(goong.searchCalls).isZero();
@@ -104,7 +104,7 @@ class AssistantMapSearchTest {
     void switchedOffItDoesNotRun() {
         when(config.getBoolean(BusinessConfigKey.ASSISTANT_MAP_SEARCH_ENABLED)).thenReturn(false);
 
-        assertThat(search.search(USER, "lẩu bò", LAT, LNG, 15, 30, List.of())).isNull();
+        assertThat(search.search(USER, "lẩu bò", LAT, LNG, 15, 30, List.of(), "vi")).isNull();
         assertThat(goong.searchCalls).isZero();
     }
 

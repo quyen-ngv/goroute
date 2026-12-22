@@ -38,8 +38,14 @@ public interface TripMapper {
         @Param("offset") int offset
     );
 
-    /** The public, live, not taken-down trips among {@code ids}, in no particular order. */
-    List<Trip> selectPublicByIds(@Param("ids") List<UUID> ids);
+    /**
+     * The public, live, not taken-down trips among {@code ids}, in no particular order. With
+     * {@code rules} also without other people's trips that fail them; {@code viewerId}'s own
+     * and joined trips always pass.
+     */
+    List<Trip> selectPublicByIds(@Param("ids") List<UUID> ids,
+                                 @Param("rules") FeedTripRules rules,
+                                 @Param("viewerId") UUID viewerId);
 
     /** One page of the admin public-trip console, most recently shared first. */
     List<AdminTripRow> selectAdminSharedTrips(@Param("search") String search,
@@ -79,6 +85,7 @@ public interface TripMapper {
      * catalogue place {@code placeId}, most recently shared first.
      */
     List<UUID> selectPublicTripIdsByPlace(@Param("placeId") UUID placeId,
+                                          @Param("rules") FeedTripRules rules,
                                           @Param("limit") int limit,
                                           @Param("offset") int offset);
 
@@ -88,9 +95,11 @@ public interface TripMapper {
     
     Trip selectMostRecentByUserId(@Param("userId") UUID userId);
 
-    List<Trip> selectPublicTripsByOwnerId(@Param("ownerId") UUID ownerId);
+    List<Trip> selectPublicTripsByOwnerId(@Param("ownerId") UUID ownerId,
+                                          @Param("rules") FeedTripRules rules);
 
-    int countPublicTripsByOwnerId(@Param("ownerId") UUID ownerId);
+    int countPublicTripsByOwnerId(@Param("ownerId") UUID ownerId,
+                                  @Param("rules") FeedTripRules rules);
 
     int countTripsByOwnerId(@Param("ownerId") UUID ownerId);
 

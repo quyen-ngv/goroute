@@ -124,7 +124,7 @@ class PublicProfileServiceImplTest {
         Trip removed = trip("Gỡ");
         Trip second = trip("Huế");
         Trip third = trip("Hội An");
-        when(tripRepository.findPublicTripsByOwnerId(userId)).thenReturn(List.of(first, removed, second, third));
+        when(tripRepository.findPublicTripsByOwnerId(userId, null)).thenReturn(List.of(first, removed, second, third));
         when(moderation.takenDownIds(eq(ModeratedContentType.TRIP), anyCollection())).thenReturn(Set.of(removed.getId()));
 
         List<PublicProfileTripResponse> pageZero = service.getTrips("an.food", 0, 2);

@@ -189,7 +189,7 @@ class TripServiceImplPublicTripCardsTest {
         Trip trip = trip(UUID.randomUUID(), "Huế", null);
         when(tripRepository.searchPublicTripRanking(any(), isNull(), any(), anyInt(), anyInt()))
                 .thenReturn(List.of(new TripRankRow(trip.getId(), trip.getOwnerId())));
-        when(tripRepository.findPublicByIds(List.of(trip.getId()))).thenReturn(List.of(trip));
+        when(tripRepository.findPublicByIds(eq(List.of(trip.getId())), isNull(), any())).thenReturn(List.of(trip));
 
         PublicTripResponse card = service.searchPublicTrips(null, null, null, null, null, true, null,
                 false, true, null, 0, 20, null, null).get(0);
@@ -213,7 +213,7 @@ class TripServiceImplPublicTripCardsTest {
         Trip second = trip(UUID.randomUUID(), "B", "y");
         when(tripRepository.searchPublicTripRanking(any(), any(), any(), anyInt(), anyInt())).thenReturn(List.of(
                 new TripRankRow(first.getId(), first.getOwnerId()), new TripRankRow(second.getId(), second.getOwnerId())));
-        when(tripRepository.findPublicByIds(anyList())).thenReturn(List.of(second, first));
+        when(tripRepository.findPublicByIds(anyList(), isNull(), any())).thenReturn(List.of(second, first));
 
         assertThat(service.searchPublicTrips(null, null, null, null, null, true, null, false, false, null,
                 0, 20, null, null))
@@ -236,7 +236,7 @@ class TripServiceImplPublicTripCardsTest {
                     .thenAnswer(invocation -> ranked.stream()
                             .map(trip -> new TripRankRow(trip.getId(), trip.getOwnerId()))
                             .toList());
-            when(tripRepository.findPublicByIds(anyList())).thenAnswer(invocation -> {
+            when(tripRepository.findPublicByIds(anyList(), isNull(), any())).thenAnswer(invocation -> {
                 List<UUID> ids = invocation.getArgument(0);
                 return ranked.stream().filter(trip -> ids.contains(trip.getId())).toList();
             });

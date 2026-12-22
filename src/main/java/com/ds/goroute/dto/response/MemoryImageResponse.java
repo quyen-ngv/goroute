@@ -88,4 +88,8 @@ public class MemoryImageResponse {
     /** The camera filter and frame a check-in photo was taken with; null otherwise. */
     private String filterKey;
     private String frameKey;
+
+    /** Pixel size as shown (V311); set by check-in photos the app measured, null otherwise. */
+    private Integer width;
+    private Integer height;
 }

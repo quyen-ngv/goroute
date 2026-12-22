@@ -102,9 +102,9 @@ public class AssistantContextBuilder {
         payload.put("user", Map.of("id", turn.getUserId().toString(),
                 "name", turn.getUserName() == null ? "" : turn.getUserName()));
         Trip trip = turn.getTripId() == null ? null : trips.findById(turn.getTripId()).orElse(null);
-        payload.put("trip", trip == null ? null : tripSnapshots.snapshot(trip));
+        payload.put("trip", trip == null ? null : tripSnapshots.snapshot(trip, turn.getLocale()));
         long before = repository.findMessageSequence(turn.getTriggerMessageId()).orElse(Long.MAX_VALUE);
-        payload.put("history", history(conversation, before));
+        payload.put("history", history(conversation, before, turn.getLocale()));
         payload.put("question", turn.getQuestion() == null ? "" : turn.getQuestion());
         List<String> images = images(turn, conversation.getId(), before);
         if (!images.isEmpty()) payload.put("images", images);
@@ -154,7 +154,7 @@ public class AssistantContextBuilder {
         return out;
     }
 
-    private List<Map<String, Object>> history(MarketplaceConversation conversation, long beforeSequence) {
+    private List<Map<String, Object>> history(MarketplaceConversation conversation, long beforeSequence, String locale) {
         int limit = businessConfig.getInt(BusinessConfigKey.ASSISTANT_HISTORY_MESSAGES);
         List<Map<String, Object>> rows = new ArrayList<>();
         List<AssistantHistoryMessage> window = stableWindow(
@@ -163,7 +163,7 @@ public class AssistantContextBuilder {
         // it back to revise it ("swap day 2's café") or to edit the trip it became.
         Map<UUID, String> planNotes = proposals.planNotes(window.stream()
                 .filter(message -> AssistantIdentity.isAssistant(message.getSenderUserId()))
-                .map(AssistantHistoryMessage::getId).toList());
+                .map(AssistantHistoryMessage::getId).toList(), locale);
         for (AssistantHistoryMessage message : window) {
             String text = text(message);
             String planNote = planNotes.get(message.getId());

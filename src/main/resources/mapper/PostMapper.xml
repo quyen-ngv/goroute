@@ -36,6 +36,8 @@
         <result property="url" column="url"/>
         <result property="thumbnailUrl" column="thumbnail_url"/>
         <result property="durationSeconds" column="duration_seconds"/>
+        <result property="width" column="width"/>
+        <result property="height" column="height"/>
         <result property="caption" column="caption"/>
         <result property="position" column="position"/>
         <result property="uploadedBy" column="uploaded_by"/>
@@ -50,7 +52,7 @@
     </sql>
 
     <sql id="mediaColumns">
-        id, entity_id, media_type, asset_role, url, thumbnail_url, duration_seconds, caption,
+        id, entity_id, media_type, asset_role, url, thumbnail_url, duration_seconds, width, height, caption,
         position, uploaded_by, created_at
     </sql>
 
@@ -323,10 +325,11 @@
          order the image viewer pages through. -->
     <insert id="insertMedia" parameterType="com.ds.goroute.entity.PostMedia">
         INSERT INTO media_assets
-            (id, entity_type, entity_id, media_type, url, thumbnail_url, duration_seconds, asset_role,
-             position, caption, date_source, uploaded_by, created_at, updated_at)
+            (id, entity_type, entity_id, media_type, url, thumbnail_url, duration_seconds, width, height,
+             asset_role, position, caption, date_source, uploaded_by, created_at, updated_at)
         SELECT #{id}, 'POST', #{postId}, #{mediaType}, #{url}, #{thumbnailUrl,jdbcType=VARCHAR},
-               #{durationSeconds,jdbcType=INTEGER}, #{role},
+               #{durationSeconds,jdbcType=INTEGER}, #{width,jdbcType=INTEGER}, #{height,jdbcType=INTEGER},
+               #{role},
                COALESCE(MAX(m.position), -1) + 1, #{caption,jdbcType=VARCHAR}, 'UPLOAD',
                #{uploadedBy}, #{createdAt}, #{createdAt}
         FROM media_assets m

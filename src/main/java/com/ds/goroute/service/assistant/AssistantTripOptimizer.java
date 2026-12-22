@@ -498,7 +498,6 @@ public class AssistantTripOptimizer {
                 && activity.getBookingId() == null
                 && activity.getLocalEventId() == null
                 && activity.getOptionGroupId() == null
-                && activity.getDoneAt() == null
                 && !Boolean.TRUE.equals(activity.getIsPinned())
                 && (activity.getEndDayNumber() == null || activity.getEndDayNumber().equals(activity.getDayNumber()))
                 && (activity.getEndTime() == null || activity.getEndTime().isAfter(activity.getStartTime()));
@@ -744,13 +743,13 @@ public class AssistantTripOptimizer {
         return LocalDate.now(zone);
     }
 
-    /** A short hash of every stop's day, times, coordinates, done tick and pin, and of the wishes read. */
+    /** A short hash of every stop's day, times, coordinates and pin, and of the wishes read. */
     static String version(List<Activity> all, List<TripWishlistItem> wishes) {
         StringBuilder text = new StringBuilder();
         all.stream().sorted(Comparator.comparing(a -> a.getId().toString())).forEach(a -> text.append(a.getId())
                 .append('|').append(a.getDayNumber()).append('|').append(a.getStartTime()).append('|')
                 .append(a.getEndTime()).append('|').append(a.getLat()).append('|').append(a.getLng())
-                .append('|').append(a.getDoneAt() != null).append('|').append(Boolean.TRUE.equals(a.getIsPinned()))
+                .append('|').append(Boolean.TRUE.equals(a.getIsPinned()))
                 .append(';'));
         wishes.stream().map(wish -> wish.getId().toString()).sorted().forEach(id -> text.append('w').append(id).append(';'));
         try {

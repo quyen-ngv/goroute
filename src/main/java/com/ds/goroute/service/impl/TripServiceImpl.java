@@ -84,6 +84,13 @@ public class TripServiceImpl implements TripService {
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private com.ds.goroute.service.UserBlockService userBlockService;
 
+    /**
+     * The activities-per-day rule of every public trip list (FEED config). Optional like the
+     * ones above; without it no list filters on activities.
+     */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.ds.goroute.service.trip.FeedTripRulesProvider feedTripRulesProvider;
+
     private final TripRepository tripRepository;
     private final TripAccessGuard tripAccessGuard;
     private final com.ds.goroute.service.TripChatService tripChatService;
@@ -2247,16 +2254,20 @@ public class TripServiceImpl implements TripService {
                                                        UUID excludeUserId) {
         int limit = Math.max(1, Math.min(size, MAX_PUBLIC_TRIP_SEARCH_PAGE_SIZE));
         int offset = Math.max(0, page) * limit;
+        if (criteria.feedRules() == null) {
+            // Explore, Home, Pengoo: the listing rule. The Feed already sent its own rules.
+            criteria = criteria.withFeedRules(listingRules());
+        }
 
         List<UUID> pageIds = rankedPublicTripIds(criteria, excludeUserId, viewerId, offset, limit);
-        List<Trip> trips = loadPublicTripsInOrder(pageIds);
+        List<Trip> trips = loadPublicTripsInOrder(pageIds, viewerId);
         if (trips.size() < pageIds.size() && publicTripRankingCache != null) {
             // A trip in the cached ranking went private, was deleted or taken down since it
             // was ranked. Rank again once rather than hand back a short page, which the app
             // reads as the end of the list.
             publicTripRankingCache.evict(criteria);
             pageIds = rankedPublicTripIds(criteria, excludeUserId, viewerId, offset, limit);
-            trips = loadPublicTripsInOrder(pageIds);
+            trips = loadPublicTripsInOrder(pageIds, viewerId);
         }
         return toPublicTripSummaries(trips, viewerId);
     }
@@ -2328,14 +2339,22 @@ public class TripServiceImpl implements TripService {
                 .toList();
     }
 
-    /** The still-public trips among {@code ids}, in the order of {@code ids}. */
-    private List<Trip> loadPublicTripsInOrder(List<UUID> ids) {
+    /**
+     * The still-public trips among {@code ids}, in the order of {@code ids}, without other
+     * people's trips that fail the listing rule ({@code viewerId}'s own and joined trips stay).
+     */
+    private List<Trip> loadPublicTripsInOrder(List<UUID> ids, UUID viewerId) {
         if (ids.isEmpty()) {
             return List.of();
         }
-        Map<UUID, Trip> byId = tripRepository.findPublicByIds(ids).stream()
+        Map<UUID, Trip> byId = tripRepository.findPublicByIds(ids, listingRules(), viewerId).stream()
                 .collect(Collectors.toMap(Trip::getId, trip -> trip, (first, second) -> first));
         return ids.stream().map(byId::get).filter(Objects::nonNull).toList();
+    }
+
+    /** The activities-per-day rule every list of other people's public trips applies; null when off. */
+    private FeedTripRules listingRules() {
+        return feedTripRulesProvider == null ? null : feedTripRulesProvider.listing();
     }
 
     @Override
@@ -2358,8 +2377,10 @@ public class TripServiceImpl implements TripService {
         int limit = Math.max(1, Math.min(size, MAX_FOLLOWING_TRIPS_PAGE_SIZE));
         int offset = Math.max(0, page) * limit;
         boolean focused = focusLat != null && focusLng != null;
+        // The Feed's Friends tab sends its rules; the Home Friends tab gets the listing rule.
         List<Trip> trips = tripRepository.findFollowingTrips(viewerId,
-                focused ? focusLat : null, focused ? focusLng : null, kind, feedRules, limit, offset);
+                focused ? focusLat : null, focused ? focusLng : null, kind,
+                feedRules != null ? feedRules : listingRules(), limit, offset);
         List<PublicTripResponse> summaries = toPublicTripSummaries(trips, viewerId);
         // The Friends tab keeps its order and marks what the viewer has not seen yet.
         Set<UUID> seen = feedImpressionService == null ? Set.of()
@@ -2385,7 +2406,7 @@ public class TripServiceImpl implements TripService {
         if (tripIds == null || tripIds.isEmpty()) {
             return List.of();
         }
-        List<Trip> trips = loadPublicTripsInOrder(tripIds.stream().distinct().toList());
+        List<Trip> trips = loadPublicTripsInOrder(tripIds.stream().distinct().toList(), viewerId);
         List<PublicTripResponse> summaries = toPublicTripSummaries(trips, viewerId);
         for (int i = 0; i < summaries.size(); i++) {
             if (summaries.get(i).getPublicSharedAt() == null) {
@@ -2403,8 +2424,8 @@ public class TripServiceImpl implements TripService {
         }
         int limit = Math.max(1, Math.min(size, MAX_PUBLIC_TRIP_SEARCH_PAGE_SIZE));
         int offset = Math.max(0, page) * limit;
-        List<UUID> ids = tripRepository.findPublicTripIdsByPlace(placeId, limit, offset);
-        return toPublicTripSummaries(loadPublicTripsInOrder(ids), viewerId);
+        List<UUID> ids = tripRepository.findPublicTripIdsByPlace(placeId, listingRules(), limit, offset);
+        return toPublicTripSummaries(loadPublicTripsInOrder(ids, viewerId), viewerId);
     }
 
     /**
@@ -2738,7 +2759,7 @@ public class TripServiceImpl implements TripService {
         boolean isSelf = viewerId != null && viewerId.equals(targetUserId);
         List<Trip> trips = isSelf
                 ? tripRepository.findByOwnerId(targetUserId)
-                : withoutTakenDown(tripRepository.findPublicTripsByOwnerId(targetUserId));
+                : withoutTakenDown(tripRepository.findPublicTripsByOwnerId(targetUserId, listingRules()));
 
         UUID mapViewerId = viewerId != null ? viewerId : targetUserId;
 

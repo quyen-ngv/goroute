@@ -217,5 +217,18 @@ public class CreateUserCheckinRequest {
         @Size(max = CameraLookKeys.MAX_LENGTH)
         @Pattern(regexp = CameraLookKeys.PATTERN, message = "frameKey must be lowercase snake_case")
         private String frameKey;
+
+        /**
+         * Optional. The photo's pixel size as shown (EXIF orientation applied), or a video's frame
+         * size, measured by the app so cards can reserve the shape before the photo loads. Display
+         * only. On an edit, absent keeps the size of a photo whose URL is unchanged.
+         */
+        @Min(1)
+        @Max(100000)
+        private Integer width;
+
+        @Min(1)
+        @Max(100000)
+        private Integer height;
     }
 }

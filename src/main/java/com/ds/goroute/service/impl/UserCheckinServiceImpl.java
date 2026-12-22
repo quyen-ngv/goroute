@@ -980,6 +980,9 @@ public class UserCheckinServiceImpl implements UserCheckinService {
                             ? photo.getFilterKey() : saved.getFilterKey())
                     .frameKey(photo.getFrameKey() != null || saved == null
                             ? photo.getFrameKey() : saved.getFrameKey())
+                    // Both or neither: a size is only kept whole.
+                    .width(hasSize(photo) ? photo.getWidth() : saved == null ? null : saved.getWidth())
+                    .height(hasSize(photo) ? photo.getHeight() : saved == null ? null : saved.getHeight())
                     .source(photo.getSource())
                     .position(position++)
                     .title(photo.getTitle())
@@ -991,6 +994,10 @@ public class UserCheckinServiceImpl implements UserCheckinService {
                     .createdAt(now)
                     .build());
         }
+    }
+
+    private static boolean hasSize(CreateUserCheckinRequest.CheckinPhotoInput photo) {
+        return photo.getWidth() != null && photo.getHeight() != null;
     }
 
     private boolean isGalleryAllowed(UUID userId) {
@@ -1263,6 +1270,8 @@ public class UserCheckinServiceImpl implements UserCheckinService {
                         .durationSeconds(photo.getDurationSeconds())
                         .filterKey(photo.getFilterKey())
                         .frameKey(photo.getFrameKey())
+                        .width(photo.getWidth())
+                        .height(photo.getHeight())
                         .position(photo.getPosition())
                         .title(photo.getTitle())
                         .description(photo.getDescription())
@@ -1358,6 +1367,8 @@ public class UserCheckinServiceImpl implements UserCheckinService {
                                 .durationSeconds(photo.getDurationSeconds())
                                 .filterKey(photo.getFilterKey())
                                 .frameKey(photo.getFrameKey())
+                                .width(photo.getWidth())
+                                .height(photo.getHeight())
                                 .build())
                         .toList())
                 .photosV2(photoResponses)

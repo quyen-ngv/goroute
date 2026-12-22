@@ -225,6 +225,16 @@ public class PostEditor {
      */
     public PostMedia uploadMedia(Post post, UUID actorId, MultipartFile file, MultipartFile poster,
                                  PostMediaRole role, String caption, Integer clientDurationSeconds) {
+        return uploadMedia(post, actorId, file, poster, role, caption, clientDurationSeconds, null, null);
+    }
+
+    /**
+     * As above, with the pixel size the app measured (a video's: its poster's). Display only and
+     * kept whole: one side without the other is dropped.
+     */
+    public PostMedia uploadMedia(Post post, UUID actorId, MultipartFile file, MultipartFile poster,
+                                 PostMediaRole role, String caption, Integer clientDurationSeconds,
+                                 Integer width, Integer height) {
         if (file == null || file.isEmpty()) {
             throw new BusinessException(ErrorConstant.INVALID_PARAMETERS, "A file is required");
         }
@@ -241,6 +251,8 @@ public class PostEditor {
                 .postId(post.getId())
                 .role(role == null ? PostMediaRole.BODY : role)
                 .caption(cleanCaption)
+                .width(width != null && height != null ? width : null)
+                .height(width != null && height != null ? height : null)
                 .uploadedBy(actorId)
                 .createdAt(LocalDateTime.now());
 
@@ -291,6 +303,13 @@ public class PostEditor {
      */
     public PostMedia attachExisting(UUID postId, UUID actorId, PostMediaType mediaType, PostMediaRole role,
                                     String url, String thumbnailUrl, Integer durationSeconds) {
+        return attachExisting(postId, actorId, mediaType, role, url, thumbnailUrl, durationSeconds, null, null);
+    }
+
+    /** As above, carrying the source row's pixel size along. */
+    public PostMedia attachExisting(UUID postId, UUID actorId, PostMediaType mediaType, PostMediaRole role,
+                                    String url, String thumbnailUrl, Integer durationSeconds,
+                                    Integer width, Integer height) {
         PostMedia media = PostMedia.builder()
                 .id(UUID.randomUUID())
                 .postId(postId)
@@ -299,6 +318,8 @@ public class PostEditor {
                 .url(url)
                 .thumbnailUrl(thumbnailUrl)
                 .durationSeconds(durationSeconds)
+                .width(width != null && height != null ? width : null)
+                .height(width != null && height != null ? height : null)
                 .uploadedBy(actorId)
                 .createdAt(LocalDateTime.now())
                 .build();
@@ -311,7 +332,7 @@ public class PostEditor {
      * file (asking again for a photo already on the post answers that row) and within POST.MAX_MEDIA.
      */
     public PostMedia attachShared(Post post, UUID actorId, PostMediaType mediaType, String url,
-                                  String thumbnailUrl, Integer durationSeconds) {
+                                  String thumbnailUrl, Integer durationSeconds, Integer width, Integer height) {
         List<PostMedia> live = postRepository.findMedia(List.of(post.getId()));
         for (PostMedia media : live) {
             if (url.equals(media.getUrl())) {
@@ -323,7 +344,8 @@ public class PostEditor {
             throw new BusinessException(ErrorConstant.INVALID_PARAMETERS,
                     "A post can carry at most " + maxMedia + " photos and videos");
         }
-        return attachExisting(post.getId(), actorId, mediaType, PostMediaRole.BODY, url, thumbnailUrl, durationSeconds);
+        return attachExisting(post.getId(), actorId, mediaType, PostMediaRole.BODY, url, thumbnailUrl, durationSeconds,
+                width, height);
     }
 
     /**

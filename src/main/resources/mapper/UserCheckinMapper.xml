@@ -67,6 +67,8 @@
         <result property="durationSeconds" column="duration_seconds"/>
         <result property="filterKey" column="filter_key"/>
         <result property="frameKey" column="frame_key"/>
+        <result property="width" column="width"/>
+        <result property="height" column="height"/>
     </resultMap>
 
     <resultMap id="cameraLookUsageMap" type="com.ds.goroute.entity.CameraLookUsageRow">
@@ -638,13 +640,14 @@
     <insert id="insertPhoto" parameterType="com.ds.goroute.entity.UserCheckinPhoto">
         INSERT INTO media_assets
             (id, trip_id, activity_id, entity_type, entity_id, media_type, url, thumbnail_url,
-             duration_seconds, filter_key, frame_key, asset_role,
+             duration_seconds, filter_key, frame_key, width, height, asset_role,
              position, caption, description, taken_at, latitude, longitude, accuracy_meters,
              capture_source, date_source, place_id, location_name, location_source,
              uploaded_by, created_at, updated_at)
         SELECT #{id}, c.trip_id, c.activity_id, 'USER_CHECKIN', c.id, #{mediaType},
                #{url}, #{thumbnailUrl,jdbcType=VARCHAR}, #{durationSeconds,jdbcType=INTEGER},
-               #{filterKey,jdbcType=VARCHAR}, #{frameKey,jdbcType=VARCHAR}, 'PHOTO',
+               #{filterKey,jdbcType=VARCHAR}, #{frameKey,jdbcType=VARCHAR},
+               #{width,jdbcType=INTEGER}, #{height,jdbcType=INTEGER}, 'PHOTO',
                #{position}, #{title}, #{description}, #{capturedAt}, #{latitude}, #{longitude},
                #{accuracyMeters}, #{source},
                <choose>
@@ -660,7 +663,7 @@
         SELECT id, entity_id AS checkin_id, url, capture_source AS source, position,
                caption AS title, description, taken_at AS captured_at, latitude, longitude,
                accuracy_meters, created_at, media_type, thumbnail_url, duration_seconds,
-               filter_key, frame_key
+               filter_key, frame_key, width, height
         FROM media_assets
         WHERE entity_type = 'USER_CHECKIN'
           AND entity_id = #{checkinId}
@@ -674,7 +677,7 @@
         SELECT id, entity_id AS checkin_id, url, capture_source AS source, position,
                caption AS title, description, taken_at AS captured_at, latitude, longitude,
                accuracy_meters, created_at, media_type, thumbnail_url, duration_seconds,
-               filter_key, frame_key
+               filter_key, frame_key, width, height
         FROM media_assets
         WHERE entity_type = 'USER_CHECKIN'
           AND entity_id IN

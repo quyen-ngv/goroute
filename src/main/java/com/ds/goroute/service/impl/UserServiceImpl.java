@@ -76,6 +76,9 @@ public class UserServiceImpl implements UserService {
     private final com.ds.goroute.service.TrackService trackService;
     private final UserCheckinRepository userCheckinRepository;
     private final com.ds.goroute.service.UserBlockService userBlockService;
+    /** The activities-per-day rule of public trip lists, so a profile counts the trips it lists. Optional for hand-built tests. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.ds.goroute.service.trip.FeedTripRulesProvider feedTripRulesProvider;
     /**
      * The board is the same for every viewer apart from blocks, and the Feed asks for it on
      * every open: computed once a minute per period, blocks applied per viewer afterwards.
@@ -407,7 +410,8 @@ public class UserServiceImpl implements UserService {
     private ProfileStats getProfileStats(UUID userId, boolean includePrivateTrips) {
         int tripCount = includePrivateTrips
                 ? tripRepository.countTripsByOwnerId(userId)
-                : tripRepository.countPublicTripsByOwnerId(userId);
+                : tripRepository.countPublicTripsByOwnerId(userId,
+                        feedTripRulesProvider == null ? null : feedTripRulesProvider.listing());
         int reviewCount = userReviewRepository.countByUserId(userId);
         int reviewLikes = userReviewRepository.sumHelpfulVotesByUserId(userId);
         int tripLikes = tripRepository.sumHelpfulVotesByOwnerId(userId);

@@ -99,15 +99,16 @@ class AssistantMapSearch {
 
     /**
      * @param catalogue the catalogue rows already in the answer, so the map does not repeat one
+     * @param language  the asker's app language, in which Google Maps names its places (null: English)
      * @return null when the lookup did not run: switched off, no query, or no provider with
      *         credentials for this point; a result with no places when it ran and found nothing
      */
     Result search(UUID userId, String rawQuery, BigDecimal lat, BigDecimal lng, double radiusKm, double maxKm,
-                  Collection<Place> catalogue) {
+                  Collection<Place> catalogue, String language) {
         if (!config.getBoolean(BusinessConfigKey.ASSISTANT_MAP_SEARCH_ENABLED)) return null;
         String query = query(rawQuery);
         if (query == null || lat == null || lng == null) return null;
-        Result google = googleMaps(query, lat, lng, (int) Math.round(radiusKm * 1000), maxKm, catalogue);
+        Result google = googleMaps(query, lat, lng, (int) Math.round(radiusKm * 1000), maxKm, catalogue, language);
         if (google != null && google.found()) return google;
         PlaceLookupProviderType type = router.providerFor(userId, lat, lng);
         if (!providers.isAvailable(type)) return null;
@@ -135,14 +136,14 @@ class AssistantMapSearch {
      * gave no answer, and the caller then asks the user's own map provider.
      */
     private Result googleMaps(String query, BigDecimal lat, BigDecimal lng, int radiusMetres, double maxKm,
-                              Collection<Place> catalogue) {
+                              Collection<Place> catalogue, String language) {
         if (googleMaps == null || placeRepository == null) return null;
         List<AssistantMapPlace> mapPlaces = new ArrayList<>();
         List<Place> known = new ArrayList<>();
         try {
             Set<java.util.UUID> shown = new HashSet<>();
             for (Place place : catalogue) shown.add(place.getId());
-            for (GoogleMapsPlace hit : googleMaps.search(query, lat, lng, radiusMetres, MAX_HITS)) {
+            for (GoogleMapsPlace hit : googleMaps.search(query, lat, lng, radiusMetres, MAX_HITS, language)) {
                 if (distanceKm(lat, lng, hit.latitude(), hit.longitude()) > maxKm) continue;
                 Place place = placeRepository.findByPlaceId(hit.placeId());
                 if (place != null) {

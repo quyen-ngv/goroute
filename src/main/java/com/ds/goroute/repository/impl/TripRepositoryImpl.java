@@ -82,13 +82,13 @@ public class TripRepositoryImpl implements TripRepository {
     }
 
     @Override
-    public List<Trip> findPublicByIds(List<UUID> ids) {
+    public List<Trip> findPublicByIds(List<UUID> ids, FeedTripRules rules, UUID viewerId) {
         if (ids == null || ids.isEmpty()) {
             return List.of();
         }
         List<Trip> trips = new ArrayList<>();
         for (List<UUID> batch : Lists.partition(ids, ID_BATCH_SIZE)) {
-            trips.addAll(tripMapper.selectPublicByIds(batch));
+            trips.addAll(tripMapper.selectPublicByIds(batch, rules, viewerId));
         }
         return trips;
     }
@@ -135,8 +135,8 @@ public class TripRepositoryImpl implements TripRepository {
     }
 
     @Override
-    public List<UUID> findPublicTripIdsByPlace(UUID placeId, int limit, int offset) {
-        return tripMapper.selectPublicTripIdsByPlace(placeId, limit, offset);
+    public List<UUID> findPublicTripIdsByPlace(UUID placeId, FeedTripRules rules, int limit, int offset) {
+        return tripMapper.selectPublicTripIdsByPlace(placeId, rules, limit, offset);
     }
 
     @Override
@@ -160,13 +160,13 @@ public class TripRepositoryImpl implements TripRepository {
     }
 
     @Override
-    public List<Trip> findPublicTripsByOwnerId(UUID ownerId) {
-        return tripMapper.selectPublicTripsByOwnerId(ownerId);
+    public List<Trip> findPublicTripsByOwnerId(UUID ownerId, FeedTripRules rules) {
+        return tripMapper.selectPublicTripsByOwnerId(ownerId, rules);
     }
 
     @Override
-    public int countPublicTripsByOwnerId(UUID ownerId) {
-        return tripMapper.countPublicTripsByOwnerId(ownerId);
+    public int countPublicTripsByOwnerId(UUID ownerId, FeedTripRules rules) {
+        return tripMapper.countPublicTripsByOwnerId(ownerId, rules);
     }
 
     @Override

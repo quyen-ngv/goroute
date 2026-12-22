@@ -45,7 +45,8 @@ public interface PostService {
     void delete(UUID userId, UUID postId);
 
     PostMediaResponse uploadMedia(UUID userId, UUID postId, MultipartFile file, MultipartFile poster,
-                                  PostMediaRole role, String caption, Integer durationSeconds);
+                                  PostMediaRole role, String caption, Integer durationSeconds,
+                                  Integer width, Integer height);
 
     void deleteMedia(UUID userId, UUID postId, UUID mediaId);
 

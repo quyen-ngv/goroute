@@ -6,7 +6,8 @@ import java.time.LocalDate;
  * Which trips a Feed surface may show, from the FEED config group. Applied by every Feed trip
  * source: public trip search when the Feed asks ({@code recommended} or {@code photosThenStops}),
  * {@code GET /trips/following?feed=true} and the ranked "For you" candidates. Other callers of
- * those queries (Home, Explore, Pengoo) pass null.
+ * those queries (Home, Explore, Place Detail, profiles, search cards, Pengoo) pass
+ * {@code FeedTripRulesProvider.listing()}: the activities-per-day rule alone.
  *
  * <p>Part of the public trip ranking cache key, so {@code startedBy} moving to a new day starts
  * a new ranking.

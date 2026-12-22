@@ -129,7 +129,7 @@ public class AssistantToolService {
         try {
             return switch (tool) {
                 case "search_places" -> searchPlaces(turn, trip, input);
-                case "get_place_details" -> placeDetails(input);
+                case "get_place_details" -> placeDetails(turn, input);
                 case "get_weather" -> weather(turn, trip, input);
                 case "search_events" -> events(turn, trip, input);
                 case "search_meetups" -> meetups(turn, trip, input);
@@ -183,7 +183,7 @@ public class AssistantToolService {
         byName.addAll(found.keySet());
         AssistantMapSearch.Result map = request.words() != null && byName.size() < AssistantMapSearch.CATALOGUE_ENOUGH
                 ? mapSearch.search(turn.getUserId(), text(args.get("query")), anchor.lat(), anchor.lng(), radius,
-                MAX_RADIUS_KM, List.copyOf(found.values()))
+                MAX_RADIUS_KM, List.copyOf(found.values()), turn.getLocale())
                 : null;
         if (map != null) {
             // Google Maps hits that are catalogue places: full catalogue rows, matched by the asked name.
@@ -214,6 +214,7 @@ public class AssistantToolService {
         List<Map<String, Object>> rows = new ArrayList<>(found.values().stream()
                 .map(place -> placeRow(place, anchor, hoursOn, request.words() != null && !byName.contains(place.getId())))
                 .toList());
+        AssistantPlaceNames.localizeRows(places, rows, turn.getLocale());
         int mapRows = 0;
         if (map != null) {
             for (AssistantMapPlace place : map.places()) {
@@ -271,13 +272,13 @@ public class AssistantToolService {
         }
     }
 
-    private Map<String, Object> placeDetails(Map<String, Object> args) {
+    private Map<String, Object> placeDetails(AssistantTurn turn, Map<String, Object> args) {
         Place place = places.findById(requiredUuid(args.get("place_id"), "place_id"))
                 .filter(this::isPublic)
                 .orElseThrow(() -> new IllegalArgumentException("Place not found"));
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("id", place.getId());
-        out.put("name", place.getTitle());
+        out.put("name", nameOf(place, turn));
         out.put("kind", kindOf(place));
         putIfPresent(out, "types", place.getSubTypes() == null ? null : List.of(place.getSubTypes()));
         putIfPresent(out, "address", place.getAddress());
@@ -556,7 +557,7 @@ public class AssistantToolService {
 
     private Map<String, Object> tripDetails(AssistantTurn turn, Map<String, Object> args) {
         Trip trip = tripAccessGuard.requireAccess(requiredUuid(args.get("trip_id"), "trip_id"), turn.getUserId());
-        Map<String, Object> out = new LinkedHashMap<>(tripSnapshots.snapshot(trip));
+        Map<String, Object> out = new LinkedHashMap<>(tripSnapshots.snapshot(trip, turn.getLocale()));
         out.put("canEdit", tripAccessGuard.canEdit(trip, turn.getUserId()));
         return out;
     }
@@ -575,7 +576,7 @@ public class AssistantToolService {
         if (placeId != null) {
             Place place = places.findById(placeId).filter(this::isPublic)
                     .orElseThrow(() -> new IllegalArgumentException("Place not found"));
-            out.put("withPlace", place.getTitle());
+            out.put("withPlace", nameOf(place, turn));
             found = tripService.getPublicTripsWithPlace(placeId, 0, limit + 1, turn.getUserId());
         } else {
             Anchor anchor = anchor(turn, trip, args);
@@ -624,7 +625,7 @@ public class AssistantToolService {
                 .orElseThrow(() -> new IllegalArgumentException("Place not found"));
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("id", place.getId());
-        out.put("name", place.getTitle());
+        out.put("name", nameOf(place, turn));
         out.put("kind", kindOf(place));
         putUsage(out, place);
         out.put("recentCheckins", checkinService.byPlace(null, place.getId(), 0, MAX_COMMUNITY_ROWS).stream()
@@ -721,6 +722,7 @@ public class AssistantToolService {
                 rows.add(row);
             }
         }
+        AssistantPlaceNames.localizeRows(places, rows, turn.getLocale());
         rows.sort(Comparator.comparingInt((Map<String, Object> row) ->
                 (Integer) row.get("trips") + (Integer) row.get("checkins")).reversed());
         Map<String, Object> out = new LinkedHashMap<>();
@@ -1000,6 +1002,13 @@ public class AssistantToolService {
     }
 
     // ---------------------------------------------------------------- rows
+
+    /** The place's name in the asker's app language (see {@link AssistantPlaceNames}). */
+    private String nameOf(Place place, AssistantTurn turn) {
+        String localized = AssistantPlaceNames.localized(places, List.of(place.getId()), turn.getLocale())
+                .get(place.getId());
+        return localized != null ? localized : place.getTitle();
+    }
 
     private Map<String, Object> placeRow(Place place, Anchor anchor, LocalDate hoursOn, boolean padding) {
         Map<String, Object> row = new LinkedHashMap<>();

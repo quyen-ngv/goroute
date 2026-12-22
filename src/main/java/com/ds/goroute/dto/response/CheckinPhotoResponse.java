@@ -43,4 +43,8 @@ public class CheckinPhotoResponse {
     /** The camera filter and frame the photo was taken with; null when none or unknown. */
     private String filterKey;
     private String frameKey;
+
+    /** Pixel size as shown, for a placeholder of the right shape; null when unknown. */
+    private Integer width;
+    private Integer height;
 }

@@ -45,6 +45,8 @@ public class GoogleMapsPlaceSearch {
     static final Duration CACHE_TTL = Duration.ofDays(7);
     static final int MAX_QUERY = 200;
     static final int MAX_LIMIT = 10;
+    /** App languages Google is asked in besides English (and Chinese, by script). */
+    private static final Set<String> GOOGLE_LANGUAGES = Set.of("vi", "ja", "ko", "th", "ru", "hi", "fr", "de", "es");
     /** Web Mercator: metres of latitude a 768 px high viewport shows at zoom 0. */
     private static final double VIEWPORT_METRES_AT_ZOOM_0 = 40_075_000d * 768 / 256;
     /**
@@ -68,6 +70,17 @@ public class GoogleMapsPlaceSearch {
      */
     public List<GoogleMapsPlace> search(String text, BigDecimal latitude, BigDecimal longitude,
                                         int radiusMeters, int limit) {
+        return search(text, latitude, longitude, radiusMeters, limit, null);
+    }
+
+    /**
+     * {@link #search(String, BigDecimal, BigDecimal, int, int)} with Google's names in
+     * {@code language} (an app locale code: vi, en, zh-CN …); null keeps English, which the
+     * place import relies on. Pengoo asks in the asker's app language so a Vietnamese answer does
+     * not name "Dalat Night Market".
+     */
+    public List<GoogleMapsPlace> search(String text, BigDecimal latitude, BigDecimal longitude,
+                                        int radiusMeters, int limit, String language) {
         try {
             String query = text == null ? "" : text.trim().replaceAll("\\s+", " ");
             if (query.isEmpty() || latitude == null || longitude == null
@@ -77,11 +90,17 @@ public class GoogleMapsPlaceSearch {
             if (query.length() > MAX_QUERY) query = query.substring(0, MAX_QUERY).trim();
             int zoom = zoomFor(radiusMeters);
             int wanted = Math.max(1, Math.min(limit, MAX_LIMIT));
-            String key = MapText.key(CACHE_OPERATION, MapText.normalize(query),
-                    latitude.setScale(3, RoundingMode.HALF_UP), longitude.setScale(3, RoundingMode.HALF_UP), zoom, wanted);
+            String hl = googleLanguage(language);
+            String key = hl == null
+                    ? MapText.key(CACHE_OPERATION, MapText.normalize(query),
+                    latitude.setScale(3, RoundingMode.HALF_UP), longitude.setScale(3, RoundingMode.HALF_UP), zoom, wanted)
+                    : MapText.key(CACHE_OPERATION, MapText.normalize(query),
+                    latitude.setScale(3, RoundingMode.HALF_UP), longitude.setScale(3, RoundingMode.HALF_UP), zoom, wanted, hl);
             List<GoogleMapsPlace> cached = cached(key);
             if (cached != null) return cached;
-            ScrapePlaceSearchResponse response = scrapeClient.searchPlacesNear(query, latitude, longitude, zoom, wanted);
+            ScrapePlaceSearchResponse response = hl == null
+                    ? scrapeClient.searchPlacesNear(query, latitude, longitude, zoom, wanted)
+                    : scrapeClient.searchPlacesNear(query, latitude, longitude, zoom, wanted, hl);
             if (response == null || response.getCandidates() == null) return List.of();
             List<GoogleMapsPlace> places = new ArrayList<>();
             for (ScrapePlaceSearchResponse.Candidate candidate : response.getCandidates()) {
@@ -113,6 +132,20 @@ public class GoogleMapsPlaceSearch {
         if (foundWords.containsAll(askedWords)) return askedWords.size() >= 2 && identifies(askedWords);
         if (askedWords.containsAll(foundWords)) return foundWords.size() >= 3 && identifies(foundWords);
         return false;
+    }
+
+    /**
+     * Google's {@code hl} for an app locale code: the app languages only, Chinese by script; null
+     * for English or anything else, which keeps the default English search.
+     */
+    static String googleLanguage(String locale) {
+        if (locale == null || locale.isBlank()) return null;
+        String tag = locale.trim().replace('_', '-').toLowerCase(Locale.ROOT);
+        String primary = tag.split("-")[0];
+        if (primary.equals("zh")) {
+            return tag.startsWith("zh-tw") || tag.startsWith("zh-hant") || tag.startsWith("zh-hk") ? "zh-TW" : "zh-CN";
+        }
+        return GOOGLE_LANGUAGES.contains(primary) ? primary : null;
     }
 
     /** Kilometres between two points. */

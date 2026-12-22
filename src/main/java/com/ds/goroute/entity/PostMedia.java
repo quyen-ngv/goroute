@@ -29,6 +29,9 @@ public class PostMedia {
     /** A video's poster frame; null for an image. */
     private String thumbnailUrl;
     private Integer durationSeconds;
+    /** Pixel size as shown (V311), measured by the app; null when unknown. Display only. */
+    private Integer width;
+    private Integer height;
     private String caption;
     private Integer position;
     private UUID uploadedBy;

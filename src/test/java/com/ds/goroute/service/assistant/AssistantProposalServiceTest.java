@@ -12,6 +12,12 @@ import com.ds.goroute.entity.Activity;
 import com.ds.goroute.entity.AssistantProposal;
 import com.ds.goroute.entity.AssistantTurn;
 import com.ds.goroute.entity.Place;
+import com.ds.goroute.config.filter.AcceptLanguageFilter;
+import com.ds.goroute.dto.response.AssistantTripPlanResponse;
+import com.ds.goroute.entity.PlaceTranslation;
+import com.ds.goroute.type.TranslationLocale;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockHttpServletResponse;
 import com.ds.goroute.entity.Trip;
 import com.ds.goroute.entity.TripMember;
 import com.ds.goroute.entity.User;
@@ -616,6 +622,30 @@ class AssistantProposalServiceTest {
                 .contains("\"name\":\"Bún chả cá\"").contains("\"category\":\"restaurant\"")
                 .contains("\"dayCount\":2").contains("\"itemCount\":3").contains("\"budget\":\"3605000\"")
                 .doesNotContain("2020-01-01");
+    }
+
+    @Test
+    void aPlanCardNamesCataloguePlacesInTheReadersLanguageButKeepsTheTitleStored() throws Exception {
+        String payload = "{\"plan\":{\"name\":\"Đà Lạt 2N1Đ\",\"dayCount\":2,\"days\":[{\"dayNumber\":1,\"items\":["
+                + "{\"placeId\":\"" + PLACE + "\",\"name\":\"Dalat Night Market\"},{\"name\":\"Tự do\"}]}]},"
+                + "\"placeId\":\"" + PLACE + "\",\"placeName\":\"Dalat Night Market\"}";
+        UUID proposalId = pending("PLAN_DAYS", payload);
+        when(trips.findById(TRIP)).thenReturn(Optional.empty());
+        when(places.findTranslationsByPlaceIds(any())).thenReturn(Map.of(PLACE, List.of(
+                PlaceTranslation.builder().placeId(PLACE).locale(TranslationLocale.EN).name("Dalat Night Market").build(),
+                PlaceTranslation.builder().placeId(PLACE).locale(TranslationLocale.VI).name("Chợ đêm Đà Lạt").build())));
+
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        request.addHeader(AcceptLanguageFilter.HEADER_NAME, "vi-VN");
+        AssistantProposalResponse[] card = new AssistantProposalResponse[1];
+        new AcceptLanguageFilter().doFilter(request, new MockHttpServletResponse(),
+                (req, res) -> card[0] = service.get(ASKER, proposalId));
+
+        assertThat(card[0].getPlan().getDays().get(0).getItems())
+                .extracting(AssistantTripPlanResponse.Item::getName).containsExactly("Chợ đêm Đà Lạt", "Tự do");
+        assertThat(card[0].getPlaceName()).isEqualTo("Chợ đêm Đà Lạt");
+        // The stored payload keeps the title that applying copies into the trip.
+        assertThat(repository.findProposal(proposalId).orElseThrow().getPayload()).contains("Dalat Night Market");
     }
 
     @Test

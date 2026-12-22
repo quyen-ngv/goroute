@@ -20,6 +20,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -111,6 +112,22 @@ class GoogleMapsPlaceSearchTest {
 
         assertThat(search.search("Manzi", LAT, LNG, 30_000, 5)).isEmpty();
         verify(scrapeClient, never()).searchPlacesNear(anyString(), any(), any(), anyInt(), anyInt());
+    }
+
+    @Test
+    @DisplayName("Should ask Google in the app language, English being the default search")
+    void language() {
+        ScrapePlaceSearchResponse response = new ScrapePlaceSearchResponse();
+        response.setCandidates(List.of());
+        when(scrapeClient.searchPlacesNear(anyString(), any(), any(), anyInt(), anyInt(), eq("vi"))).thenReturn(response);
+
+        search.search("Chợ đêm", LAT, LNG, 30_000, 5, "vi");
+
+        verify(scrapeClient).searchPlacesNear(anyString(), any(), any(), anyInt(), anyInt(), eq("vi"));
+        assertThat(GoogleMapsPlaceSearch.googleLanguage("en")).isNull();
+        assertThat(GoogleMapsPlaceSearch.googleLanguage("zh-Hant")).isEqualTo("zh-TW");
+        assertThat(GoogleMapsPlaceSearch.googleLanguage("zh")).isEqualTo("zh-CN");
+        assertThat(GoogleMapsPlaceSearch.googleLanguage("vi_VN")).isEqualTo("vi");
     }
 
     @Test

@@ -228,11 +228,12 @@ public class PostServiceImpl implements PostService {
     /** Not transactional: the file upload must not hold a database connection. */
     @Override
     public PostMediaResponse uploadMedia(UUID userId, UUID postId, MultipartFile file, MultipartFile poster,
-                                         PostMediaRole role, String caption, Integer durationSeconds) {
+                                         PostMediaRole role, String caption, Integer durationSeconds,
+                                         Integer width, Integer height) {
         requireWrite(userId);
         Post post = requireOwned(userId, postId);
         return PostResponseAssembler.toMedia(
-                editor.uploadMedia(post, userId, file, poster, role, caption, durationSeconds));
+                editor.uploadMedia(post, userId, file, poster, role, caption, durationSeconds, width, height));
     }
 
     @Override
@@ -331,7 +332,8 @@ public class PostServiceImpl implements PostService {
         }
         return editor.attachShared(post, userId,
                 photo.isVideo() ? PostMediaType.VIDEO : PostMediaType.IMAGE, photo.getUrl(),
-                photo.isVideo() ? photo.getThumbnailUrl() : null, photo.isVideo() ? photo.getDurationSeconds() : null);
+                photo.isVideo() ? photo.getThumbnailUrl() : null, photo.isVideo() ? photo.getDurationSeconds() : null,
+                photo.getWidth(), photo.getHeight());
     }
 
     /** A memory photo the author uploaded to this very trip. */
@@ -342,7 +344,7 @@ public class PostServiceImpl implements PostService {
                         && post.getTripId().equals(found.getTripId())
                         && (found.getMediaType() == null || "IMAGE".equalsIgnoreCase(found.getMediaType())))
                 .orElseThrow(() -> new BusinessException(ErrorConstant.NOT_FOUND, "Memory not found"));
-        return editor.attachShared(post, userId, PostMediaType.IMAGE, memory.getUrl(), null, null);
+        return editor.attachShared(post, userId, PostMediaType.IMAGE, memory.getUrl(), null, null, null, null);
     }
 
     private List<Activity> liveActivities(UUID tripId) {

@@ -129,7 +129,11 @@
 
     <!-- The Feed's trip rules (FeedTripRules, bound as "rules", may be null): no trip that has
          not started yet, and enough activities per day of the trip. Trips without dates count
-         as started and as one day long. activity_count is the V216 counter. -->
+         as started and as one day long. activity_count is the V216 counter.
+
+         The one copy of the activities-per-day rule for every list of public trips: the Feed
+         binds FeedTripRulesProvider.current(), every other list .listing() (that rule alone).
+         FeedItemMapper.selectCandidates keeps the feed_items twin (stop_count, day_count). -->
     <sql id="feedTripRules">
         <if test="rules != null">
             <if test="rules.startedBy() != null">
@@ -361,7 +365,11 @@
     </select>
 
     <!-- The trips of one ranked page. Visibility, deletion and takedowns are checked again:
-         a cached ranking can be up to two minutes old. Order is the caller's. -->
+         a cached ranking can be up to two minutes old. Order is the caller's.
+
+         With "rules" (the listing rule, may be null) a trip with too few activities is left
+         out unless "viewerId" owns it or is an accepted member: the cards of search, For you,
+         moments and Pengoo never show other people's empty trips. -->
     <select id="selectPublicByIds" resultMap="TripResultMap">
         SELECT <include refid="publicTripColumns"/>
         FROM trips t
@@ -375,6 +383,19 @@
               SELECT 1 FROM content_takedowns ct
               WHERE ct.content_type = 'TRIP' AND ct.content_id = t.id
                 AND ct.restored_at IS NULL)
+          <if test="rules != null">
+              AND (
+                  <if test="viewerId != null">
+                  t.owner_id = #{viewerId,javaType=java.util.UUID,jdbcType=OTHER}
+                  OR EXISTS (
+                      SELECT 1 FROM trip_members tm
+                      WHERE tm.trip_id = t.id
+                        AND tm.user_id = #{viewerId,javaType=java.util.UUID,jdbcType=OTHER}
+                        AND tm.status = 'ACCEPTED')
+                  OR
+                  </if>
+                  (TRUE <include refid="feedTripRules"/>))
+          </if>
     </select>
 
     <!-- The admin public-trip console: every live PUBLIC or SHARED ("Link only") trip, with
@@ -530,6 +551,7 @@
               SELECT 1 FROM content_takedowns ct
               WHERE ct.content_type = 'TRIP' AND ct.content_id = t.id
                 AND ct.restored_at IS NULL)
+          <include refid="feedTripRules"/>
         ORDER BY COALESCE(t.public_shared_at, t.created_at) DESC, t.id DESC
         LIMIT #{limit} OFFSET #{offset}
     </select>
@@ -575,20 +597,25 @@
         LIMIT 1
     </select>
 
-    <select id="selectPublicTripsByOwnerId" parameterType="java.util.UUID" resultMap="TripResultMap">
-        SELECT * FROM trips
-        WHERE owner_id = #{ownerId,javaType=java.util.UUID,jdbcType=OTHER}
-          AND visibility = 'PUBLIC'
-          AND is_deleted = FALSE
-        ORDER BY COALESCE(public_shared_at, created_at) DESC
+    <!-- Someone else's profile: their public trips, and how many. "rules" is the listing
+         rule (may be null); the owner's own profile reads every trip elsewhere. -->
+    <select id="selectPublicTripsByOwnerId" resultMap="TripResultMap">
+        SELECT <include refid="publicTripColumns"/>
+        FROM trips t
+        WHERE t.owner_id = #{ownerId,javaType=java.util.UUID,jdbcType=OTHER}
+          AND t.visibility = 'PUBLIC'
+          AND t.is_deleted = FALSE
+          <include refid="feedTripRules"/>
+        ORDER BY COALESCE(t.public_shared_at, t.created_at) DESC
     </select>
 
-    <select id="countPublicTripsByOwnerId" parameterType="java.util.UUID" resultType="int">
+    <select id="countPublicTripsByOwnerId" resultType="int">
         SELECT COUNT(*)
-        FROM trips
-        WHERE owner_id = #{ownerId,javaType=java.util.UUID,jdbcType=OTHER}
-          AND visibility = 'PUBLIC'
-          AND is_deleted = FALSE
+        FROM trips t
+        WHERE t.owner_id = #{ownerId,javaType=java.util.UUID,jdbcType=OTHER}
+          AND t.visibility = 'PUBLIC'
+          AND t.is_deleted = FALSE
+          <include refid="feedTripRules"/>
     </select>
 
     <select id="countTripsByOwnerId" parameterType="java.util.UUID" resultType="int">

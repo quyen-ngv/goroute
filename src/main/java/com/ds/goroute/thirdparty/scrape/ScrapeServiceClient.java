@@ -74,16 +74,25 @@ private String apiKey;
      */
     public ScrapePlaceSearchResponse searchPlacesNear(String query, BigDecimal latitude, BigDecimal longitude,
                                                       int zoom, int limit) {
-        URI url = UriComponentsBuilder.fromHttpUrl(baseUrl + "/api/v1/places/search")
+        return searchPlacesNear(query, latitude, longitude, zoom, limit, null);
+    }
+
+    /**
+     * @param language Google's {@code hl} for the names and addresses (vi, en, zh-CN …); null asks
+     *                 in English, the scraper's default. A scraper too old to know the parameter
+     *                 ignores it and answers in English.
+     */
+    public ScrapePlaceSearchResponse searchPlacesNear(String query, BigDecimal latitude, BigDecimal longitude,
+                                                      int zoom, int limit, String language) {
+        UriComponentsBuilder builder = UriComponentsBuilder.fromHttpUrl(baseUrl + "/api/v1/places/search")
                 .queryParam("query", query)
                 .queryParam("latitude", latitude)
                 .queryParam("longitude", longitude)
                 .queryParam("zoom", zoom)
                 .queryParam("limit", limit)
-                .queryParam("httpOnly", true)
-                .build()
-                .encode()
-                .toUri();
+                .queryParam("httpOnly", true);
+        if (language != null) builder.queryParam("language", language);
+        URI url = builder.build().encode().toUri();
         try {
             return restTemplate.getForEntity(url, ScrapePlaceSearchResponse.class).getBody();
         } catch (Exception e) {

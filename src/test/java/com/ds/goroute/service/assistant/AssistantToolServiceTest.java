@@ -7,6 +7,7 @@ import com.ds.goroute.entity.Activity;
 import com.ds.goroute.entity.AssistantTurn;
 import com.ds.goroute.entity.LocationImage;
 import com.ds.goroute.entity.Place;
+import com.ds.goroute.entity.PlaceTranslation;
 import com.ds.goroute.entity.Trip;
 import com.ds.goroute.localevent.service.LocalEventPublicService;
 import com.ds.goroute.meetup.service.MeetupService;
@@ -26,6 +27,7 @@ import com.ds.goroute.service.placelookup.PlaceLookupProviderType;
 import com.ds.goroute.type.PlaceGroup;
 import com.ds.goroute.type.PlaceSearchSort;
 import com.ds.goroute.type.PlaceVisibilityStatus;
+import com.ds.goroute.type.TranslationLocale;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -124,10 +126,30 @@ class AssistantToolServiceTest {
     }
 
     @Test
+    void placeRowsAreNamedInTheAskersLanguageNotByTheEnglishTitle() {
+        UUID hill = UUID.randomUUID();
+        when(turns.requireRunning(TURN)).thenReturn(AssistantTurn.builder().id(TURN).tripId(TRIP).userId(ASKER)
+                .locale("vi").build());
+        when(placeService.searchPlaces(isNull(), any(), any(), any(), isNull(), any(), any(), isNull(),
+                eq(PlaceSearchSort.POPULARITY), isNull(), isNull(), isNull(), eq(false), isNull(), eq(0), anyInt()))
+                .thenReturn(List.of(PlaceResponse.builder().id(hill).build()));
+        when(places.findByIds(anyList())).thenReturn(List.of(place(hill, "Ngo Quyen Hill", 3, 1)));
+        when(places.findTranslationsByPlaceIds(any())).thenReturn(Map.of(hill, List.of(
+                PlaceTranslation.builder().placeId(hill).locale(TranslationLocale.EN).name("Ngo Quyen Hill").build(),
+                PlaceTranslation.builder().placeId(hill).locale(TranslationLocale.VI).name("Đồi Ngô Quyền").build())));
+
+        Map<String, Object> out = service.execute(TURN, "search_places", Map.of("kind", "sight", "sort", "popular"));
+
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> rows = (List<Map<String, Object>>) out.get("places");
+        assertThat(rows).singleElement().satisfies(row -> assertThat(row).containsEntry("name", "Đồi Ngô Quyền"));
+    }
+
+    @Test
     void aNameTheCatalogueLacksIsLookedUpOnTheMapAndTheSearchIsNotWidened() {
         AssistantMapPlace venue = new AssistantMapPlace("GOONG", "g-1", "Bún Chả Cá 109", "109 Nguyễn Chí Thanh",
                 new BigDecimal("11.945000"), new BigDecimal("108.442000"));
-        when(mapSearch.search(eq(ASKER), eq("bún chả cá 109"), any(), any(), anyDouble(), anyDouble(), anyCollection()))
+        when(mapSearch.search(eq(ASKER), eq("bún chả cá 109"), any(), any(), anyDouble(), anyDouble(), anyCollection(), any()))
                 .thenReturn(new AssistantMapSearch.Result(PlaceLookupProviderType.GOONG, List.of(venue)));
 
         Map<String, Object> out = service.execute(TURN, "search_places", Map.of("query", "bún chả cá 109"));
@@ -159,7 +181,7 @@ class AssistantToolServiceTest {
         Map<String, Object> out = service.execute(TURN, "search_places", Map.of("query", "bún chả cá"));
 
         assertThat(out).doesNotContainKey("map");
-        verify(mapSearch, never()).search(any(), any(), any(), any(), anyDouble(), anyDouble(), anyCollection());
+        verify(mapSearch, never()).search(any(), any(), any(), any(), anyDouble(), anyDouble(), anyCollection(), any());
     }
 
     @Test

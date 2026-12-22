@@ -22,7 +22,7 @@ public class PostMediaResponse {
     /** A video's poster; null for an image. */
     String thumbnailUrl;
     Integer durationSeconds;
-    /** Always null today: media_assets has no width/height columns. Kept for the contract. */
+    /** Pixel size as shown (media_assets V311); null for media the app did not measure. */
     Integer width;
     Integer height;
     String caption;

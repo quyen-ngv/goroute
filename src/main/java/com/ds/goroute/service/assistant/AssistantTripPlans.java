@@ -433,9 +433,10 @@ class AssistantTripPlans {
      * pending plan in full (so "swap day 2's café" can be answered with a revised plan), a
      * settled one in one line (an applied NEW_TRIP names the trip it created).
      */
-    String historyNote(AssistantProposal proposal, Map<String, Object> payload) {
+    String historyNote(AssistantProposal proposal, Map<String, Object> payload, String locale) {
         AssistantTripPlanResponse plan = view(payload.get("plan"));
         if (plan == null) return null;
+        localize(plan, locale);
         String status = proposal.getStatus() == null ? "PENDING" : proposal.getStatus();
         boolean newTrip = AssistantProposalAction.NEW_TRIP.name().equals(proposal.getAction());
         if (!"PENDING".equals(status)) {
@@ -462,6 +463,33 @@ class AssistantTripPlans {
         }
         String text = out.append(']').toString();
         return text.length() > HISTORY_PLAN_CHARS ? text.substring(0, HISTORY_PLAN_CHARS) + "…]" : text;
+    }
+
+    /**
+     * Names the plan's catalogue stops in {@code locale} (see {@link AssistantPlaceNames}), on this
+     * view only: the stored payload keeps each place's title, which applying copies into the trip
+     * and which the trip screen then shows in each reader's own language.
+     */
+    void localize(AssistantTripPlanResponse plan, String locale) {
+        if (plan == null || plan.getDays() == null || locale == null) return;
+        Set<UUID> ids = new LinkedHashSet<>();
+        for (AssistantTripPlanResponse.Day day : plan.getDays()) {
+            if (day.getItems() == null) continue;
+            for (AssistantTripPlanResponse.Item item : day.getItems()) {
+                UUID id = AssistantProposalService.uuid(item.getPlaceId());
+                if (id != null) ids.add(id);
+            }
+        }
+        if (ids.isEmpty()) return;
+        Map<UUID, String> names = AssistantPlaceNames.localized(places, ids, locale);
+        if (names.isEmpty()) return;
+        for (AssistantTripPlanResponse.Day day : plan.getDays()) {
+            if (day.getItems() == null) continue;
+            for (AssistantTripPlanResponse.Item item : day.getItems()) {
+                String name = names.get(AssistantProposalService.uuid(item.getPlaceId()));
+                if (name != null) item.setName(truncate(name, AssistantTripEdits.MAX_NAME));
+            }
+        }
     }
 
     // ------------------------------------------------------------------ helpers

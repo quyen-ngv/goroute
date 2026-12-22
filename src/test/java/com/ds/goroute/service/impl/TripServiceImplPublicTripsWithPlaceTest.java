@@ -38,6 +38,8 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -96,9 +98,9 @@ class TripServiceImplPublicTripsWithPlaceTest {
         service.getPublicTripsWithPlace(placeId, 2, 0, null);
         service.getPublicTripsWithPlace(placeId, 3, 20, null);
 
-        verify(tripRepository).findPublicTripIdsByPlace(placeId, 50, 0);
-        verify(tripRepository).findPublicTripIdsByPlace(placeId, 1, 2);
-        verify(tripRepository).findPublicTripIdsByPlace(placeId, 20, 60);
+        verify(tripRepository).findPublicTripIdsByPlace(placeId, null, 50, 0);
+        verify(tripRepository).findPublicTripIdsByPlace(placeId, null, 1, 2);
+        verify(tripRepository).findPublicTripIdsByPlace(placeId, null, 20, 60);
     }
 
     @Test
@@ -109,9 +111,9 @@ class TripServiceImplPublicTripsWithPlaceTest {
         Trip older = trip(viewerId, "Hội An cuối tuần");
         UUID wentPrivate = UUID.randomUUID();
         List<UUID> ids = List.of(newer.getId(), wentPrivate, older.getId());
-        when(tripRepository.findPublicTripIdsByPlace(placeId, 20, 0)).thenReturn(ids);
+        when(tripRepository.findPublicTripIdsByPlace(placeId, null, 20, 0)).thenReturn(ids);
         // The repository hands rows back in no particular order.
-        when(tripRepository.findPublicByIds(ids)).thenReturn(List.of(older, newer));
+        when(tripRepository.findPublicByIds(eq(ids), isNull(), any())).thenReturn(List.of(older, newer));
 
         List<PublicTripResponse> trips = service.getPublicTripsWithPlace(placeId, 0, 20, viewerId);
 
@@ -126,7 +128,7 @@ class TripServiceImplPublicTripsWithPlaceTest {
     void noPlaceAsksNothing() {
         assertThat(service.getPublicTripsWithPlace(null, 0, 20, null)).isEmpty();
 
-        verify(tripRepository, never()).findPublicTripIdsByPlace(any(), anyInt(), anyInt());
+        verify(tripRepository, never()).findPublicTripIdsByPlace(any(), any(), anyInt(), anyInt());
     }
 
     private Trip trip(UUID ownerId, String name) {

@@ -60,6 +60,10 @@ public class UserCheckinPhoto {
     private String filterKey;
     private String frameKey;
 
+    /** Pixel size as shown (V311); null when the app did not measure it. Display only. */
+    private Integer width;
+    private Integer height;
+
     public boolean isVideo() {
         return mediaType == CheckinMediaType.VIDEO;
     }

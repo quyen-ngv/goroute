@@ -172,9 +172,13 @@ public class PostController extends BaseController {
             @RequestParam(value = "role", defaultValue = "BODY") PostMediaRole role,
             @RequestParam(value = "caption", required = false) @Size(max = 300) String caption,
             @RequestParam(value = "durationSeconds", required = false) @Min(0) Integer durationSeconds,
+            // The pixel size the app measured (a video's: its poster's); optional, display only.
+            @RequestParam(value = "width", required = false) @Min(1) @Max(100000) Integer width,
+            @RequestParam(value = "height", required = false) @Min(1) @Max(100000) Integer height,
             @CurrentUser UUID userId) {
         return ResponseEntity.status(HttpStatus.CREATED).body(ofSucceeded(
-                postService.uploadMedia(userId, postId, file, poster, role, caption, durationSeconds)));
+                postService.uploadMedia(userId, postId, file, poster, role, caption, durationSeconds,
+                        width, height)));
     }
 
     @DeleteMapping("/posts/{postId}/media/{mediaId}")

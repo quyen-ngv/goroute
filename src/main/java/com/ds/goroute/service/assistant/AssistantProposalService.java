@@ -1,11 +1,13 @@
 package com.ds.goroute.service.assistant;
 
+import com.ds.goroute.config.filter.AcceptLanguageFilter;
 import com.ds.goroute.constant.ErrorConstant;
 import com.ds.goroute.dto.request.AssistantReplyRequest;
 import com.ds.goroute.dto.request.CreateActivityRequest;
 import com.ds.goroute.dto.request.UpdateActivityRequest;
 import com.ds.goroute.dto.response.ActivityResponse;
 import com.ds.goroute.dto.response.AssistantProposalResponse;
+import com.ds.goroute.dto.response.AssistantTripPlanResponse;
 import com.ds.goroute.entity.Activity;
 import com.ds.goroute.entity.AssistantProposal;
 import com.ds.goroute.entity.AssistantTurn;
@@ -401,13 +403,15 @@ public class AssistantProposalService {
     /**
      * The plan cards under the given messages as notes for the history Pengoo reads, by message id.
      * Only plans: other proposals are one-line changes the answer text already names.
+     *
+     * @param locale the asker's app language, in which the cards' catalogue stops are named
      */
     @Transactional(readOnly = true)
-    public Map<UUID, String> planNotes(List<UUID> messageIds) {
+    public Map<UUID, String> planNotes(List<UUID> messageIds, String locale) {
         Map<UUID, String> notes = new LinkedHashMap<>();
         if (messageIds == null || messageIds.isEmpty()) return notes;
         for (AssistantProposal proposal : repository.findPlanProposalsOfMessages(messageIds)) {
-            String note = tripPlans.historyNote(proposal, payload(proposal));
+            String note = tripPlans.historyNote(proposal, payload(proposal), locale);
             if (note != null && proposal.getMessageId() != null) {
                 notes.merge(proposal.getMessageId(), note, (first, second) -> first + " " + second);
             }
@@ -792,8 +796,22 @@ public class AssistantProposalService {
         return place.getPlaceGroup() == PlaceGroup.FOOD_AND_DRINK ? "restaurant" : "attraction";
     }
 
+    /**
+     * The card as the reader sees it: catalogue names (a plan's stops, the place of an ADD or
+     * REPLACE) in the reader's app language ({@link AcceptLanguageFilter}); the stored payload
+     * keeps the titles that applying copies.
+     */
     AssistantProposalResponse response(AssistantProposal proposal) {
         Map<String, Object> payload = payload(proposal);
+        String language = AcceptLanguageFilter.currentCode();
+        AssistantTripPlanResponse plan = isPlan(proposal) ? tripPlans.view(payload.get("plan")) : null;
+        tripPlans.localize(plan, language);
+        UUID placeId = uuid(payload.get("placeId"));
+        String placeName = text(payload.get("placeName"));
+        if (placeId != null && placeName != null) {
+            String localized = AssistantPlaceNames.localized(places, List.of(placeId), language).get(placeId);
+            if (localized != null) placeName = localized;
+        }
         return AssistantProposalResponse.builder()
                 .id(proposal.getId())
                 .conversationId(proposal.getConversationId())
@@ -806,7 +824,7 @@ public class AssistantProposalService {
                 .startTime(text(payload.get("startTime")))
                 .endTime(text(payload.get("endTime")))
                 .placeId(uuid(payload.get("placeId")))
-                .placeName(text(payload.get("placeName")))
+                .placeName(placeName)
                 .activityId(uuid(payload.get("activityId")))
                 .activityName(text(payload.get("activityName")))
                 .category(text(payload.get("category")))
@@ -817,7 +835,7 @@ public class AssistantProposalService {
                 .expenseId(uuid(payload.get("expenseId")))
                 .expenseName(text(payload.get("expenseName")))
                 .lines(lines(payload.get("lines")))
-                .plan(isPlan(proposal) ? tripPlans.view(payload.get("plan")) : null)
+                .plan(plan)
                 .changes(isOptimization(proposal) ? AssistantTripOptimizations.view(payload) : null)
                 .kmBefore(isOptimization(proposal) ? number(payload.get("kmBefore")) : null)
                 .kmAfter(isOptimization(proposal) ? number(payload.get("kmAfter")) : null)
