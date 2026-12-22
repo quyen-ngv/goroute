@@ -21,6 +21,7 @@ public class UserProfileResponse {
     private String avatarUrl;
     private String bio;
     private Map<String, String> socialLinks;
+    private Map<String, com.ds.goroute.dto.ProfileStoryHighlight> storyHighlights;
     private String defaultCurrency;
     private String defaultTravelMode;
     private String locationTracking;

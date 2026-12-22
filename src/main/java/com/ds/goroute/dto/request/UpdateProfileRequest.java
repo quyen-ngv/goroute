@@ -10,6 +10,8 @@ import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
+import com.ds.goroute.dto.ProfileStoryHighlight;
+
 import java.util.Map;
 
 @Data
@@ -29,6 +31,12 @@ public class UpdateProfileRequest {
     private String bio;
 
     private Map<String, String> socialLinks;
+
+    /**
+     * The whole set of renamed/re-covered story highlights, keyed by highlight key;
+     * replaces what was stored. An entry with neither field set is dropped.
+     */
+    private Map<String, ProfileStoryHighlight> storyHighlights;
 
     private Boolean completeOnboarding;
 }

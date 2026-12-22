@@ -23,6 +23,8 @@ public class User {
     private String avatarUrl;
     private String bio;
     private String socialLinks;
+    /** JSON map: highlight key -> {name, coverUrl}; see ProfileStoryHighlight. */
+    private String storyHighlights;
     private AuthProvider provider;
     private String providerId;
     private String defaultCurrency;

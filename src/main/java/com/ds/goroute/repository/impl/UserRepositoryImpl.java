@@ -49,6 +49,11 @@ public class UserRepositoryImpl implements UserRepository {
     public boolean existsByUsername(String username) {
         return userMapper.existsByUsername(username);
     }
+
+    @Override
+    public boolean ownsCheckinPhoto(UUID userId, String url) {
+        return userMapper.ownsCheckinPhoto(userId, url);
+    }
     
     @Override
     public Optional<User> findByProviderId(String providerId) {

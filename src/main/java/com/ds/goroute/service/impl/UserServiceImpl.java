@@ -32,6 +32,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 
+import com.ds.goroute.dto.ProfileStoryHighlight;
+
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -43,6 +45,11 @@ import java.util.UUID;
 public class UserServiceImpl implements UserService {
     private static final int SOCIAL_LINK_KEY_MAX_LENGTH = 40;
     private static final int SOCIAL_LINK_VALUE_MAX_LENGTH = 255;
+    private static final int STORY_HIGHLIGHT_MAX_ENTRIES = 200;
+    private static final int STORY_HIGHLIGHT_KEY_MAX_LENGTH = 80;
+    private static final int STORY_HIGHLIGHT_NAME_MAX_LENGTH = 40;
+    private static final java.util.regex.Pattern STORY_HIGHLIGHT_KEY =
+            java.util.regex.Pattern.compile("^(region|province):[A-Za-z0-9_-]+$");
     private static final List<RankTier> RANK_TIERS = List.of(
             new RankTier("beginner", 0),
             new RankTier("traveller", 100),
@@ -124,6 +131,10 @@ public class UserServiceImpl implements UserService {
         }
         if (request.getSocialLinks() != null) {
             user.setSocialLinks(toSocialLinksJson(cleanSocialLinks(request.getSocialLinks())));
+        }
+        if (request.getStoryHighlights() != null) {
+            user.setStoryHighlights(JsonUtils.toJson(
+                    cleanStoryHighlights(userId, request.getStoryHighlights())));
         }
         if (Boolean.TRUE.equals(request.getCompleteOnboarding())) {
             user.setOnboardingCompleted(true);
@@ -339,6 +350,7 @@ public class UserServiceImpl implements UserService {
                 .avatarUrl(user.getAvatarUrl())
                 .bio(user.getBio())
                 .socialLinks(parseSocialLinks(user.getSocialLinks()))
+                .storyHighlights(parseStoryHighlights(user.getStoryHighlights()))
                 .tripCount(stats.tripCount())
                 .reviewCount(stats.reviewCount())
                 .likeCount(stats.likeCount())
@@ -367,6 +379,7 @@ public class UserServiceImpl implements UserService {
                 .avatarUrl(user.getAvatarUrl())
                 .bio(user.getBio())
                 .socialLinks(parseSocialLinks(user.getSocialLinks()))
+                .storyHighlights(parseStoryHighlights(user.getStoryHighlights()))
                 .defaultCurrency(user.getDefaultCurrency())
                 .defaultTravelMode(user.getDefaultTravelMode())
                 .locationTracking(user.getLocationTracking() != null ? user.getLocationTracking().toString() : null)
@@ -504,6 +517,49 @@ public class UserServiceImpl implements UserService {
         return key.length() > SOCIAL_LINK_KEY_MAX_LENGTH
                 ? key.substring(0, SOCIAL_LINK_KEY_MAX_LENGTH)
                 : key;
+    }
+
+    private Map<String, ProfileStoryHighlight> parseStoryHighlights(String rawJson) {
+        if (rawJson == null || rawJson.isBlank()) {
+            return Map.of();
+        }
+        Map<String, ProfileStoryHighlight> parsed = JsonUtils.fromJson(
+                rawJson, new TypeReference<Map<String, ProfileStoryHighlight>>() {});
+        return parsed == null ? Map.of() : parsed;
+    }
+
+    /**
+     * Keeps well-formed keys only, trims names to the circle's caption length, and refuses a
+     * cover that is not one of the owner's own check-in photos: the cover is shown to
+     * everyone, so it must not be any image on the internet.
+     */
+    private Map<String, ProfileStoryHighlight> cleanStoryHighlights(
+            UUID userId, Map<String, ProfileStoryHighlight> input) {
+        if (input.size() > STORY_HIGHLIGHT_MAX_ENTRIES) {
+            throw new BusinessException(ErrorConstant.INVALID_PARAMETERS, "Too many story highlights");
+        }
+        Map<String, ProfileStoryHighlight> cleaned = new LinkedHashMap<>();
+        input.forEach((rawKey, value) -> {
+            String key = blankToNull(rawKey);
+            if (key == null || value == null
+                    || key.length() > STORY_HIGHLIGHT_KEY_MAX_LENGTH
+                    || !STORY_HIGHLIGHT_KEY.matcher(key).matches()) {
+                return;
+            }
+            String name = blankToNull(value.getName());
+            if (name != null && name.length() > STORY_HIGHLIGHT_NAME_MAX_LENGTH) {
+                name = name.substring(0, STORY_HIGHLIGHT_NAME_MAX_LENGTH);
+            }
+            String coverUrl = blankToNull(value.getCoverUrl());
+            if (coverUrl != null && !userRepository.ownsCheckinPhoto(userId, coverUrl)) {
+                throw new BusinessException(ErrorConstant.INVALID_PARAMETERS,
+                        "Story highlight cover must be one of your check-in photos");
+            }
+            if (name != null || coverUrl != null) {
+                cleaned.put(key, new ProfileStoryHighlight(name, coverUrl));
+            }
+        });
+        return cleaned;
     }
 
     private String toSocialLinksJson(Map<String, String> links) {

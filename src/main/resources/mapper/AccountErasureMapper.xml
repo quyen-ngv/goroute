@@ -139,6 +139,7 @@
             avatar_url = NULL,
             bio = NULL,
             social_links = '{}'::jsonb,
+            story_highlights = '{}'::jsonb,
             password_hash = NULL,
             provider = NULL,
             provider_id = NULL,

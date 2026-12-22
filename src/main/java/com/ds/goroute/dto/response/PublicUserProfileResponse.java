@@ -19,6 +19,7 @@ public class PublicUserProfileResponse {
     private String avatarUrl;
     private String bio;
     private Map<String, String> socialLinks;
+    private Map<String, com.ds.goroute.dto.ProfileStoryHighlight> storyHighlights;
     private int tripCount;
     private int reviewCount;
     private int likeCount;

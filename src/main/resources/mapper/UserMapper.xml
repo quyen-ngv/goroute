@@ -11,6 +11,7 @@
         <result column="avatar_url" property="avatarUrl" jdbcType="VARCHAR"/>
         <result column="bio" property="bio" jdbcType="VARCHAR"/>
         <result column="social_links" property="socialLinks" jdbcType="VARCHAR"/>
+        <result column="story_highlights" property="storyHighlights" jdbcType="VARCHAR"/>
         <result column="provider" property="provider" jdbcType="VARCHAR"/>
         <result column="provider_id" property="providerId" jdbcType="VARCHAR"/>
         <result column="default_currency" property="defaultCurrency" jdbcType="VARCHAR"/>
@@ -85,6 +86,7 @@
             avatar_url = #{avatarUrl},
             bio = #{bio},
             social_links = COALESCE(#{socialLinks,jdbcType=VARCHAR}::jsonb, '{}'::jsonb),
+            story_highlights = COALESCE(#{storyHighlights,jdbcType=VARCHAR}::jsonb, story_highlights),
             default_currency = #{defaultCurrency},
             default_travel_mode = #{defaultTravelMode},
             location_tracking = #{locationTracking},
@@ -120,6 +122,17 @@
     <!-- No deleted_at filter: the UNIQUE constraint on username covers soft-deleted rows. -->
     <select id="existsByUsername" resultType="boolean">
         SELECT EXISTS (SELECT 1 FROM users WHERE username = #{username})
+    </select>
+
+    <!-- A story highlight cover must be one of the owner's own check-in photos. -->
+    <select id="ownsCheckinPhoto" resultType="boolean">
+        SELECT EXISTS (
+            SELECT 1
+            FROM user_checkin_photos p
+            JOIN user_checkins c ON c.id = p.checkin_id
+            WHERE c.user_id = #{userId,javaType=java.util.UUID,jdbcType=OTHER}
+              AND p.url = #{url}
+        )
     </select>
 
     <select id="selectAll" resultMap="UserResultMap">
