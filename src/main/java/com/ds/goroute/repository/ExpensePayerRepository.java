@@ -43,6 +43,11 @@ public class ExpensePayerRepository {
         return mapper.countExpensesPaidByGuest(guestMemberId);
     }
 
+    /** Payer rows, shares, live settlements and a held fund that name this guest. */
+    public int countLedgerRowsOfGuest(UUID guestMemberId) {
+        return mapper.countLedgerRowsOfGuest(guestMemberId);
+    }
+
     /** A guest became this user: their payments become the user's, merged per expense. */
     public void moveGuestToUser(UUID guestMemberId, UUID userId) {
         mapper.addGuestAmountsToUser(guestMemberId, userId);

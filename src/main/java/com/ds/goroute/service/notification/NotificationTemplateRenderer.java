@@ -41,6 +41,13 @@ public class NotificationTemplateRenderer {
             return withLocalizedPunctuation(
                     renderSocialPlacesExtracted(normalizedData, lang), lang);
         }
+        if (type == NotificationType.MODERATION_CONTENT_HIDDEN && normalizedData.get("reasonCode") != null) {
+            // The reason is the point of the notice, so it is in the push in every language.
+            NotificationMessage base = templates.getOrDefault(lang, templates.get(NotificationLanguage.DEFAULT))
+                    .get(type);
+            return withLocalizedPunctuation(new NotificationMessage(base.title(),
+                    TakedownReasonLabels.sentence(stringValue(normalizedData.get("reasonCode")), lang)), lang);
+        }
         if (type == NotificationType.AI_TRIP_CREATED) {
             return withLocalizedPunctuation("VIDEO".equals(normalizedData.get("source"))
                     ? renderAiTripCreated(lang) : renderAiTripPlanned(lang), lang);
@@ -56,6 +63,9 @@ public class NotificationTemplateRenderer {
         }
         if (type == NotificationType.FOLLOWING_POST) {
             return withLocalizedPunctuation(renderFollowingPost(normalizedData, lang), lang);
+        }
+        if (type == NotificationType.CHECKIN_COMPANION_TAGGED) {
+            return withLocalizedPunctuation(renderCheckinCompanionTagged(normalizedData, lang), lang);
         }
         if (type == NotificationType.PAYMENT_REMINDER && expenseCount(normalizedData) > 1) {
             return withLocalizedPunctuation(renderGroupedPaymentReminder(normalizedData, lang), lang);
@@ -476,6 +486,32 @@ public class NotificationTemplateRenderer {
      * screen. {@code postCount} > 1 means earlier posts were held back by the author's cooldown and
      * this push announces them together.
      */
+    /** "{actor} tagged you": the title is the actor, the body says where. */
+    private NotificationMessage renderCheckinCompanionTagged(Map<String, Object> data, String language) {
+        String actor = stringValue(data.get("actorName"));
+        String place = stringValue(data.get("placeName"));
+        boolean hasPlace = place != null;
+        String body = switch (language) {
+            case "vi" -> hasPlace ? "Đã gắn thẻ bạn đi cùng tại " + place : "Đã gắn thẻ bạn đi cùng trong một check-in";
+            case "hi" -> hasPlace ? place + " पर आपको साथी के रूप में टैग किया" : "एक चेक-इन में आपको साथी के रूप में टैग किया";
+            case "ja" -> hasPlace ? place + "で一緒にいた人としてあなたをタグ付けしました" : "チェックインで一緒にいた人としてあなたをタグ付けしました";
+            case "ko" -> hasPlace ? place + "에서 함께한 사람으로 회원님을 태그했어요" : "체크인에서 함께한 사람으로 회원님을 태그했어요";
+            case "ru" -> hasPlace ? "Отметил(а) вас как спутника: " + place : "Отметил(а) вас как спутника в чек-ине";
+            case "th" -> hasPlace ? "แท็กคุณว่าไปด้วยกันที่ " + place : "แท็กคุณว่าไปด้วยกันในเช็กอิน";
+            case "zh-TW" -> hasPlace ? "在" + place + "標記你為同行者" : "在一則打卡中標記你為同行者";
+            case "zh-CN" -> hasPlace ? "在" + place + "标记你为同行者" : "在一条打卡中标记你为同行者";
+            case "fr" -> hasPlace ? "Vous a identifié comme compagnon de voyage à " + place : "Vous a identifié comme compagnon de voyage dans un check-in";
+            case "de" -> hasPlace ? "Hat dich als Reisebegleitung bei " + place + " markiert" : "Hat dich in einem Check-in als Reisebegleitung markiert";
+            case "es" -> hasPlace ? "Te etiquetó como acompañante en " + place : "Te etiquetó como acompañante en un check-in";
+            default -> hasPlace ? "Tagged you as a travel companion at " + place : "Tagged you as a travel companion in a check-in";
+        };
+        String title = actor != null ? actor : switch (language) {
+            case "vi" -> "Bạn được gắn thẻ";
+            default -> "You were tagged";
+        };
+        return new NotificationMessage(title, body);
+    }
+
     private NotificationMessage renderFollowingCheckin(Map<String, Object> data, String language) {
         String actor = followingActor(data, language);
         String place = stringValue(data.get("placeName"));
@@ -981,6 +1017,9 @@ public class NotificationTemplateRenderer {
                 entry(NotificationType.MAP_BUDGET_REACHED, "Map budget reached", "Mapbox {api} reached its cap; searches use saved results until {resetTime}"),
                 entry(NotificationType.PLACE_EDIT_APPROVED, "Place updated", "Thank you! The information about {placeName} has been updated"),
                 entry(NotificationType.PLACE_EDIT_REJECTED, "Suggestion not applied", "Your suggestion for {placeName} was not applied"),
+                entry(NotificationType.MODERATION_CONTENT_HIDDEN, "Your content was hidden", "Tap to see what was hidden and why"),
+                entry(NotificationType.MODERATION_APPEAL_ACCEPTED, "Appeal accepted", "Your content is visible again"),
+                entry(NotificationType.MODERATION_APPEAL_REJECTED, "Appeal reviewed", "Your content stays hidden. Tap to see the moderator's note"),
                 entry(NotificationType.MEMBER_ACCESS_GRANTED, "Request accepted", "Your request to join “{tripName}” was accepted"),
                 entry(NotificationType.MEMBER_JOIN_REJECTED, "Request declined", "Your request to join “{tripName}” was declined"),
                 entry(NotificationType.MEMBER_ROLE_UPDATED, "Member role updated", "{actorName} changed {memberName}'s role in “{tripName}” to {role}"),
@@ -1080,6 +1119,9 @@ public class NotificationTemplateRenderer {
                 entry(NotificationType.MAP_BUDGET_REACHED, "Đã chạm trần ngân sách bản đồ", "Mapbox {api} đã chạm trần; tìm kiếm dùng kết quả đã lưu đến {resetTime}"),
                 entry(NotificationType.PLACE_EDIT_APPROVED, "Đã cập nhật địa điểm", "Cảm ơn bạn! Thông tin về {placeName} đã được cập nhật"),
                 entry(NotificationType.PLACE_EDIT_REJECTED, "Đề xuất chưa được áp dụng", "Đề xuất của bạn cho {placeName} chưa được áp dụng"),
+                entry(NotificationType.MODERATION_CONTENT_HIDDEN, "Nội dung của bạn đã bị ẩn", "Chạm để xem nội dung nào bị ẩn và lý do"),
+                entry(NotificationType.MODERATION_APPEAL_ACCEPTED, "Khiếu nại được chấp nhận", "Nội dung của bạn đã được hiển thị lại"),
+                entry(NotificationType.MODERATION_APPEAL_REJECTED, "Khiếu nại đã được xem xét", "Nội dung của bạn vẫn bị ẩn. Chạm để xem ghi chú của đội kiểm duyệt"),
                 entry(NotificationType.MEMBER_ACCESS_GRANTED, "Yêu cầu đã được chấp nhận", "Yêu cầu tham gia “{tripName}” của bạn đã được chấp nhận"),
                 entry(NotificationType.MEMBER_JOIN_REJECTED, "Yêu cầu chưa được chấp nhận", "Yêu cầu tham gia “{tripName}” của bạn đã bị từ chối"),
                 entry(NotificationType.MEMBER_ROLE_UPDATED, "Vai trò thành viên đã thay đổi", "{actorName} đã đổi vai trò của {memberName} trong “{tripName}” thành {role}"),
@@ -1179,6 +1221,9 @@ public class NotificationTemplateRenderer {
                 entry(NotificationType.MAP_BUDGET_REACHED, "地図の予算上限に達しました", "Mapbox {api}が上限に達しました。{resetTime}まで保存済みの結果で検索します"),
                 entry(NotificationType.PLACE_EDIT_APPROVED, "スポット情報を更新しました", "ありがとうございます！{placeName}の情報が更新されました"),
                 entry(NotificationType.PLACE_EDIT_REJECTED, "提案は反映されませんでした", "{placeName}へのご提案は反映されませんでした"),
+                entry(NotificationType.MODERATION_CONTENT_HIDDEN, "あなたのコンテンツが非表示になりました", "タップして、非表示になった内容と理由を確認してください"),
+                entry(NotificationType.MODERATION_APPEAL_ACCEPTED, "異議申し立てが認められました", "あなたのコンテンツは再び表示されています"),
+                entry(NotificationType.MODERATION_APPEAL_REJECTED, "異議申し立てを確認しました", "コンテンツは引き続き非表示です。タップしてモデレーターのメモを確認してください"),
                 entry(NotificationType.MEMBER_ACCESS_GRANTED, "参加が承認されました", "「{tripName}」への参加リクエストが承認されました"),
                 entry(NotificationType.MEMBER_JOIN_REJECTED, "参加が承認されませんでした", "「{tripName}」への参加リクエストが却下されました"),
                 entry(NotificationType.MEMBER_ROLE_UPDATED, "役割を更新", "{actorName}さんが「{tripName}」で{memberName}さんの役割を{role}に変更しました"),
@@ -1267,6 +1312,9 @@ public class NotificationTemplateRenderer {
                 entry(NotificationType.MAP_BUDGET_REACHED, "지도 예산 한도 도달", "Mapbox {api}가 한도에 도달했습니다. {resetTime}까지 저장된 결과로 검색합니다"),
                 entry(NotificationType.PLACE_EDIT_APPROVED, "장소 정보가 업데이트되었습니다", "감사합니다! {placeName} 정보가 업데이트되었습니다"),
                 entry(NotificationType.PLACE_EDIT_REJECTED, "제안이 반영되지 않았습니다", "{placeName}에 대한 제안이 반영되지 않았습니다"),
+                entry(NotificationType.MODERATION_CONTENT_HIDDEN, "회원님의 콘텐츠가 숨겨졌습니다", "탭하여 숨겨진 콘텐츠와 이유를 확인하세요"),
+                entry(NotificationType.MODERATION_APPEAL_ACCEPTED, "이의 제기가 받아들여졌습니다", "회원님의 콘텐츠가 다시 표시됩니다"),
+                entry(NotificationType.MODERATION_APPEAL_REJECTED, "이의 제기를 검토했습니다", "콘텐츠는 계속 숨겨집니다. 탭하여 검토자의 메모를 확인하세요"),
                 entry(NotificationType.MEMBER_ACCESS_GRANTED, "참여 요청이 승인되었습니다", "“{tripName}” 참여 요청이 승인되었습니다"),
                 entry(NotificationType.MEMBER_JOIN_REJECTED, "참여 요청이 거절되었습니다", "“{tripName}” 참여 요청이 거절되었습니다"),
                 entry(NotificationType.MEMBER_ROLE_UPDATED, "멤버 역할이 변경되었습니다", "{actorName}님이 “{tripName}”에서 {memberName}님의 역할을 {role}(으)로 변경했습니다"),
@@ -1355,6 +1403,9 @@ public class NotificationTemplateRenderer {
                 entry(NotificationType.MAP_BUDGET_REACHED, "मैप बजट की सीमा पूरी हुई", "Mapbox {api} अपनी सीमा तक पहुँच गया; {resetTime} तक खोज सहेजे गए नतीजों से होगी"),
                 entry(NotificationType.PLACE_EDIT_APPROVED, "स्थान अपडेट हुआ", "धन्यवाद! {placeName} की जानकारी अपडेट कर दी गई है"),
                 entry(NotificationType.PLACE_EDIT_REJECTED, "सुझाव लागू नहीं हुआ", "{placeName} के लिए आपका सुझाव लागू नहीं किया गया"),
+                entry(NotificationType.MODERATION_CONTENT_HIDDEN, "आपकी सामग्री छिपा दी गई है", "क्या छिपाया गया और क्यों, यह देखने के लिए टैप करें"),
+                entry(NotificationType.MODERATION_APPEAL_ACCEPTED, "अपील स्वीकार की गई", "आपकी सामग्री फिर से दिखाई दे रही है"),
+                entry(NotificationType.MODERATION_APPEAL_REJECTED, "अपील की समीक्षा हो गई", "आपकी सामग्री छिपी रहेगी। मॉडरेटर का नोट देखने के लिए टैप करें"),
                 entry(NotificationType.MEMBER_ACCESS_GRANTED, "अनुरोध स्वीकार हुआ", "{tripName} में शामिल होने का आपका अनुरोध स्वीकार हुआ"),
                 entry(NotificationType.MEMBER_JOIN_REJECTED, "अनुरोध अस्वीकार हुआ", "{tripName} में शामिल होने का आपका अनुरोध अस्वीकार हुआ"),
                 entry(NotificationType.MEMBER_ROLE_UPDATED, "सदस्य की भूमिका बदली", "{actorName} ने {tripName} में {memberName} की भूमिका {role} की"),
@@ -1443,6 +1494,9 @@ public class NotificationTemplateRenderer {
                 entry(NotificationType.MAP_BUDGET_REACHED, "Бюджет карты исчерпан", "Mapbox {api} достиг лимита; до {resetTime} поиск использует сохранённые результаты"),
                 entry(NotificationType.PLACE_EDIT_APPROVED, "Место обновлено", "Спасибо! Информация о «{placeName}» обновлена"),
                 entry(NotificationType.PLACE_EDIT_REJECTED, "Предложение не принято", "Ваше предложение для «{placeName}» не было применено"),
+                entry(NotificationType.MODERATION_CONTENT_HIDDEN, "Ваш материал скрыт", "Нажмите, чтобы узнать, что скрыто и почему"),
+                entry(NotificationType.MODERATION_APPEAL_ACCEPTED, "Апелляция принята", "Ваш материал снова виден"),
+                entry(NotificationType.MODERATION_APPEAL_REJECTED, "Апелляция рассмотрена", "Материал остаётся скрытым. Нажмите, чтобы прочитать комментарий модератора"),
                 entry(NotificationType.MEMBER_ACCESS_GRANTED, "Запрос принят", "Ваш запрос на участие в «{tripName}» принят"),
                 entry(NotificationType.MEMBER_JOIN_REJECTED, "Запрос отклонён", "Ваш запрос на участие в «{tripName}» отклонён"),
                 entry(NotificationType.MEMBER_ROLE_UPDATED, "Роль участника изменена", "{actorName} меняет роль {memberName} в «{tripName}» на {role}"),
@@ -1531,6 +1585,9 @@ public class NotificationTemplateRenderer {
                 entry(NotificationType.MAP_BUDGET_REACHED, "งบประมาณแผนที่ถึงขีดจำกัดแล้ว", "Mapbox {api} ถึงขีดจำกัดแล้ว การค้นหาจะใช้ผลลัพธ์ที่บันทึกไว้จนถึง {resetTime}"),
                 entry(NotificationType.PLACE_EDIT_APPROVED, "อัปเดตสถานที่แล้ว", "ขอบคุณ! ข้อมูลของ {placeName} ได้รับการอัปเดตแล้ว"),
                 entry(NotificationType.PLACE_EDIT_REJECTED, "ยังไม่ได้ใช้คำแนะนำ", "คำแนะนำของคุณสำหรับ {placeName} ยังไม่ได้รับการนำไปใช้"),
+                entry(NotificationType.MODERATION_CONTENT_HIDDEN, "เนื้อหาของคุณถูกซ่อน", "แตะเพื่อดูว่าเนื้อหาใดถูกซ่อนและเพราะอะไร"),
+                entry(NotificationType.MODERATION_APPEAL_ACCEPTED, "คำอุทธรณ์ได้รับการยอมรับ", "เนื้อหาของคุณแสดงอีกครั้งแล้ว"),
+                entry(NotificationType.MODERATION_APPEAL_REJECTED, "พิจารณาคำอุทธรณ์แล้ว", "เนื้อหาของคุณยังถูกซ่อนอยู่ แตะเพื่อดูหมายเหตุจากผู้ดูแล"),
                 entry(NotificationType.MEMBER_ACCESS_GRANTED, "อนุมัติคำขอแล้ว", "คำขอเข้าร่วม {tripName} ของคุณได้รับการอนุมัติแล้ว"),
                 entry(NotificationType.MEMBER_JOIN_REJECTED, "ไม่อนุมัติคำขอ", "คำขอเข้าร่วม {tripName} ของคุณถูกปฏิเสธ"),
                 entry(NotificationType.MEMBER_ROLE_UPDATED, "อัปเดตบทบาทสมาชิกแล้ว", "{actorName} เปลี่ยนบทบาทของ {memberName} ใน {tripName} เป็น {role}"),
@@ -1619,6 +1676,9 @@ public class NotificationTemplateRenderer {
                 entry(NotificationType.MAP_BUDGET_REACHED, "地圖預算已達上限", "Mapbox {api} 已達上限，{resetTime} 前搜尋將使用已儲存的結果"),
                 entry(NotificationType.PLACE_EDIT_APPROVED, "地點資訊已更新", "謝謝！{placeName} 的資訊已更新"),
                 entry(NotificationType.PLACE_EDIT_REJECTED, "建議未被採用", "你對 {placeName} 的建議未被採用"),
+                entry(NotificationType.MODERATION_CONTENT_HIDDEN, "你的內容已被隱藏", "點一下查看被隱藏的內容與原因"),
+                entry(NotificationType.MODERATION_APPEAL_ACCEPTED, "申訴已獲接受", "你的內容已重新顯示"),
+                entry(NotificationType.MODERATION_APPEAL_REJECTED, "申訴已審核", "你的內容仍維持隱藏。點一下查看審核人員的說明"),
                 entry(NotificationType.MEMBER_ACCESS_GRANTED, "申請已核准", "你加入「{tripName}」的申請已核准"),
                 entry(NotificationType.MEMBER_JOIN_REJECTED, "申請未核准", "你加入「{tripName}」的申請已被拒絕"),
                 entry(NotificationType.MEMBER_ROLE_UPDATED, "成員角色已更新", "{actorName} 將「{tripName}」中 {memberName} 的角色改為 {role}"),
@@ -1707,6 +1767,9 @@ public class NotificationTemplateRenderer {
                 entry(NotificationType.MAP_BUDGET_REACHED, "地图预算已达上限", "Mapbox {api} 已达上限，{resetTime} 前搜索将使用已保存的结果"),
                 entry(NotificationType.PLACE_EDIT_APPROVED, "地点信息已更新", "谢谢！{placeName} 的信息已更新"),
                 entry(NotificationType.PLACE_EDIT_REJECTED, "建议未被采用", "你对 {placeName} 的建议未被采用"),
+                entry(NotificationType.MODERATION_CONTENT_HIDDEN, "你的内容已被隐藏", "点按查看被隐藏的内容及原因"),
+                entry(NotificationType.MODERATION_APPEAL_ACCEPTED, "申诉已通过", "你的内容已重新显示"),
+                entry(NotificationType.MODERATION_APPEAL_REJECTED, "申诉已审核", "你的内容仍保持隐藏。点按查看审核人员的说明"),
                 entry(NotificationType.MEMBER_ACCESS_GRANTED, "申请已通过", "你加入“{tripName}”的申请已通过"),
                 entry(NotificationType.MEMBER_JOIN_REJECTED, "申请被拒绝", "你加入“{tripName}”的申请被拒绝了"),
                 entry(NotificationType.MEMBER_ROLE_UPDATED, "成员角色已更新", "{actorName} 将 {memberName} 在“{tripName}”中的角色改为 {role}"),
@@ -1806,6 +1869,9 @@ public class NotificationTemplateRenderer {
                 entry(NotificationType.MAP_BUDGET_REACHED, "Budget carte atteint", "Mapbox {api} a atteint son plafond ; les recherches utilisent les résultats enregistrés jusqu'à {resetTime}"),
                 entry(NotificationType.PLACE_EDIT_APPROVED, "Lieu mis à jour", "Merci ! Les informations sur {placeName} ont été mises à jour"),
                 entry(NotificationType.PLACE_EDIT_REJECTED, "Suggestion non appliquée", "Votre suggestion pour {placeName} n'a pas été appliquée"),
+                entry(NotificationType.MODERATION_CONTENT_HIDDEN, "Votre contenu a été masqué", "Touchez pour voir ce qui a été masqué et pourquoi"),
+                entry(NotificationType.MODERATION_APPEAL_ACCEPTED, "Contestation acceptée", "Votre contenu est de nouveau visible"),
+                entry(NotificationType.MODERATION_APPEAL_REJECTED, "Contestation examinée", "Votre contenu reste masqué. Touchez pour lire la note de la modération"),
                 entry(NotificationType.MEMBER_ACCESS_GRANTED, "Demande acceptée", "Votre demande pour rejoindre « {tripName} » a été acceptée"),
                 entry(NotificationType.MEMBER_JOIN_REJECTED, "Demande refusée", "Votre demande pour rejoindre « {tripName} » a été refusée"),
                 entry(NotificationType.MEMBER_ROLE_UPDATED, "Rôle modifié", "{actorName} a changé le rôle de {memberName} dans « {tripName} » en {role}"),
@@ -1905,6 +1971,9 @@ public class NotificationTemplateRenderer {
                 entry(NotificationType.MAP_BUDGET_REACHED, "Kartenbudget erreicht", "Mapbox {api} hat das Limit erreicht; Suchen nutzen bis {resetTime} gespeicherte Ergebnisse"),
                 entry(NotificationType.PLACE_EDIT_APPROVED, "Ort aktualisiert", "Danke! Die Angaben zu {placeName} wurden aktualisiert"),
                 entry(NotificationType.PLACE_EDIT_REJECTED, "Vorschlag nicht übernommen", "Dein Vorschlag für {placeName} wurde nicht übernommen"),
+                entry(NotificationType.MODERATION_CONTENT_HIDDEN, "Dein Inhalt wurde ausgeblendet", "Tippe, um zu sehen, was ausgeblendet wurde und warum"),
+                entry(NotificationType.MODERATION_APPEAL_ACCEPTED, "Einspruch angenommen", "Dein Inhalt ist wieder sichtbar"),
+                entry(NotificationType.MODERATION_APPEAL_REJECTED, "Einspruch geprüft", "Dein Inhalt bleibt ausgeblendet. Tippe, um die Notiz der Moderation zu lesen"),
                 entry(NotificationType.MEMBER_ACCESS_GRANTED, "Anfrage angenommen", "Deine Anfrage, „{tripName}“ beizutreten, wurde angenommen"),
                 entry(NotificationType.MEMBER_JOIN_REJECTED, "Anfrage abgelehnt", "Deine Anfrage, „{tripName}“ beizutreten, wurde abgelehnt"),
                 entry(NotificationType.MEMBER_ROLE_UPDATED, "Rolle geändert", "{actorName} hat die Rolle von {memberName} in „{tripName}“ auf {role} geändert"),
@@ -2004,6 +2073,9 @@ public class NotificationTemplateRenderer {
                 entry(NotificationType.MAP_BUDGET_REACHED, "Presupuesto del mapa agotado", "Mapbox {api} alcanzó su límite; las búsquedas usan resultados guardados hasta {resetTime}"),
                 entry(NotificationType.PLACE_EDIT_APPROVED, "Lugar actualizado", "¡Gracias! La información de {placeName} se ha actualizado"),
                 entry(NotificationType.PLACE_EDIT_REJECTED, "Sugerencia no aplicada", "Tu sugerencia para {placeName} no se ha aplicado"),
+                entry(NotificationType.MODERATION_CONTENT_HIDDEN, "Tu contenido se ha ocultado", "Toca para ver qué se ocultó y por qué"),
+                entry(NotificationType.MODERATION_APPEAL_ACCEPTED, "Apelación aceptada", "Tu contenido vuelve a estar visible"),
+                entry(NotificationType.MODERATION_APPEAL_REJECTED, "Apelación revisada", "Tu contenido sigue oculto. Toca para ver la nota de moderación"),
                 entry(NotificationType.MEMBER_ACCESS_GRANTED, "Solicitud aceptada", "Se aceptó tu solicitud para unirte a “{tripName}”"),
                 entry(NotificationType.MEMBER_JOIN_REJECTED, "Solicitud rechazada", "Se rechazó tu solicitud para unirte a “{tripName}”"),
                 entry(NotificationType.MEMBER_ROLE_UPDATED, "Rol actualizado", "{actorName} cambió el rol de {memberName} en “{tripName}” a {role}"),

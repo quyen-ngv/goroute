@@ -47,6 +47,25 @@
                         AND p.guest_member_id = #{guestMemberId,javaType=java.util.UUID,jdbcType=OTHER})
     </select>
 
+    <!-- Rows of the ledger that name this guest: payer rows, legacy payer columns, shares and
+         live settlements, and a live fund they hold. Removing the guest would leave them all
+         pointing at a member that no longer exists. -->
+    <select id="countLedgerRowsOfGuest" resultType="int">
+        SELECT (SELECT COUNT(*) FROM expense_payers
+                WHERE guest_member_id = #{guestMemberId,javaType=java.util.UUID,jdbcType=OTHER})
+             + (SELECT COUNT(*) FROM expenses
+                WHERE paid_by_guest_member_id = #{guestMemberId,javaType=java.util.UUID,jdbcType=OTHER})
+             + (SELECT COUNT(*) FROM expense_splits
+                WHERE guest_member_id = #{guestMemberId,javaType=java.util.UUID,jdbcType=OTHER})
+             + (SELECT COUNT(*) FROM settlements
+                WHERE deleted_at IS NULL
+                  AND (from_guest_member_id = #{guestMemberId,javaType=java.util.UUID,jdbcType=OTHER}
+                    OR to_guest_member_id = #{guestMemberId,javaType=java.util.UUID,jdbcType=OTHER}))
+             + (SELECT COUNT(*) FROM trip_funds
+                WHERE deleted_at IS NULL
+                  AND holder_guest_member_id = #{guestMemberId,javaType=java.util.UUID,jdbcType=OTHER})
+    </select>
+
     <!-- Guest linked to an account, step 1: where the user already paid towards the same
          expense, the guest's amount joins the user's row. -->
     <update id="addGuestAmountsToUser">

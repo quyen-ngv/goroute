@@ -97,6 +97,11 @@ public class UserCheckinRepositoryImpl implements UserCheckinRepository {
     }
 
     @Override
+    public List<UserCheckin> findTaggedForUser(UUID userId, UUID viewerId, int limit, int offset) {
+        return mapper.findTaggedForUser(userId, viewerId, limit, offset);
+    }
+
+    @Override
     public List<UserCheckin> findByPlace(UUID placeId, int limit, int offset) {
         return mapper.findByPlace(placeId, limit, offset);
     }

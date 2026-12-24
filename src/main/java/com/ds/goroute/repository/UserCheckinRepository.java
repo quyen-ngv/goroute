@@ -59,6 +59,9 @@ public interface UserCheckinRepository {
     /** How many rows {@link #findByUser} pages through for the same arguments. */
     long countByUser(UUID userId, boolean includePrivate);
 
+    /** The public check-ins {@code userId} is tagged on as a companion, newest posted first. */
+    List<UserCheckin> findTaggedForUser(UUID userId, UUID viewerId, int limit, int offset);
+
     List<UserCheckin> findByPlace(UUID placeId, int limit, int offset);
 
     /**

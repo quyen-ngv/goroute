@@ -51,11 +51,6 @@ public class UserRepositoryImpl implements UserRepository {
     }
 
     @Override
-    public boolean ownsCheckinPhoto(UUID userId, String url) {
-        return userMapper.ownsCheckinPhoto(userId, url);
-    }
-    
-    @Override
     public Optional<User> findByProviderId(String providerId) {
         return Optional.ofNullable(userMapper.selectByProviderId(providerId));
     }

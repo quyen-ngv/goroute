@@ -19,6 +19,7 @@ import com.ds.goroute.entity.Expense;
 import com.ds.goroute.entity.MediaAsset;
 import com.ds.goroute.entity.ExpenseSplit;
 import com.ds.goroute.entity.Trip;
+import com.ds.goroute.entity.TripFund;
 import com.ds.goroute.entity.TripMember;
 import com.ds.goroute.entity.User;
 import com.ds.goroute.exception.BusinessException;
@@ -26,6 +27,7 @@ import com.ds.goroute.repository.ActivityRepository;
 import com.ds.goroute.repository.ExpenseRepository;
 import com.ds.goroute.repository.ExpenseSplitRepository;
 import com.ds.goroute.repository.MediaAssetRepository;
+import com.ds.goroute.repository.TripFundRepository;
 import com.ds.goroute.repository.TripRepository;
 import com.ds.goroute.repository.TripMemberRepository;
 import com.ds.goroute.repository.UserRepository;
@@ -42,6 +44,7 @@ import com.ds.goroute.service.expense.ExpenseParticipants;
 import com.ds.goroute.service.expense.ExpenseParticipants.TripRoster;
 import com.ds.goroute.service.expense.ParticipantRef;
 import com.ds.goroute.service.expense.SplitCalculator;
+import com.ds.goroute.service.expense.TripFundService;
 import com.ds.goroute.service.notification.NotificationHelper;
 import com.ds.goroute.type.ExpenseCategory;
 import com.ds.goroute.type.SplitMethod;
@@ -96,6 +99,7 @@ public class ExpenseServiceImpl implements ExpenseService {
     private final ExpenseLedgerStore ledgerStore;
     private final ExpenseParticipants participants;
     private final PlatformTransactionManager transactionManager;
+    private final TripFundRepository tripFundRepository;
 
     /** Receipts live in media_assets alongside trip memories, keyed by this. */
     private static final String EXPENSE_ENTITY_TYPE = "EXPENSE";
@@ -135,11 +139,18 @@ public class ExpenseServiceImpl implements ExpenseService {
         ExpenseComposer.Resolver resolver = tripResolver(roster, Set.of());
         BigDecimal amount = request.getAmount();
 
-        ParticipantRef legacyPayer = request.getPayers() != null && !request.getPayers().isEmpty() ? null
-                : request.getPaidByGuestMemberId() != null
-                ? resolver.resolve(null, request.getPaidByGuestMemberId(), null, false)
-                : resolver.resolve(request.getPaidBy() != null ? request.getPaidBy() : userId, null, null, false);
-        List<PayerLine> payers = ExpenseComposer.payers(request.getPayers(), legacyPayer, amount, resolver);
+        // Paid from the fund: the holder is the one payer, whatever the request named.
+        TripFund fund = Boolean.TRUE.equals(request.getPaidFromFund()) ? fundToPayFrom(tripId, currency, roster) : null;
+        List<PayerLine> payers;
+        if (fund != null) {
+            payers = List.of(new PayerLine(TripFundService.holderOf(fund), amount));
+        } else {
+            ParticipantRef legacyPayer = request.getPayers() != null && !request.getPayers().isEmpty() ? null
+                    : request.getPaidByGuestMemberId() != null
+                    ? resolver.resolve(null, request.getPaidByGuestMemberId(), null, false)
+                    : resolver.resolve(request.getPaidBy() != null ? request.getPaidBy() : userId, null, null, false);
+            payers = ExpenseComposer.payers(request.getPayers(), legacyPayer, amount, resolver);
+        }
         ExpenseComposer.Shares shares = ExpenseComposer.shares(request.getSplitMethod(), amount, currency,
                 request.getSplits(), resolver);
         ExpenseComposition composition = new ExpenseComposition(shares.storedMethod(), payers, shares.splits());
@@ -154,6 +165,7 @@ public class ExpenseServiceImpl implements ExpenseService {
                 .description(request.getDescription())
                 .expenseDate(expenseDate)
                 .splitMethod(shares.storedMethod())
+                .fundId(fund == null ? null : fund.getId())
                 .createdBy(userId)
                 .build();
         ParticipantRef primary = composition.primaryPayer();
@@ -373,7 +385,11 @@ public class ExpenseServiceImpl implements ExpenseService {
         ExpenseComposer.Resolver resolver = tripResolver(roster,
                 ExpenseLedgerStore.participantsOf(previousPayers, previousSplits));
 
-        List<PayerLine> payers = updatedPayers(request, amount, amountChanged, previousPayers, previousPrimary, resolver);
+        List<PayerLine> payers = updatedFundPayers(expense, request, amount, roster, previousPayers);
+        if (payers == null) {
+            payers = updatedPayers(request, amount, amountChanged, previousPayers, previousPrimary, resolver);
+            keepFundOnlyIfUnchanged(expense, request, payers, previousPayers);
+        }
         ExpenseComposer.Shares shares = updatedShares(expense, request, amount, amountChanged, previousSplits, resolver);
         ExpenseComposition composition = new ExpenseComposition(shares.storedMethod(), payers, shares.splits());
 
@@ -404,6 +420,59 @@ public class ExpenseServiceImpl implements ExpenseService {
         tripRealtimePublisher.publishAfterCommit(TripRealtimeEventType.LEDGER_UPDATED, tripId, expenseId, userId);
 
         return mapToExpenseResponse(expense);
+    }
+
+    /**
+     * The trip's fund to pay an expense in {@code currency} from. Refused when there is none,
+     * when the currency is not the fund's (the fund view adds amounts without converting) or
+     * when its holder has left the trip.
+     */
+    private TripFund fundToPayFrom(UUID tripId, String currency, TripRoster roster) {
+        TripFund fund = tripFundRepository.findLiveByTripId(tripId)
+                .orElseThrow(() -> invalid("This trip has no fund to pay from"));
+        if (!fund.getCurrency().equalsIgnoreCase(currency)) {
+            throw invalid("An expense paid from the fund must be in the fund's currency, " + fund.getCurrency());
+        }
+        if (!roster.contains(TripFundService.holderOf(fund))) {
+            throw invalid("The fund's holder is no longer in the trip; choose another holder first");
+        }
+        return fund;
+    }
+
+    /**
+     * {@code paidFromFund: true} on an edit: the one payer is the fund's holder — the one already
+     * recorded when the expense was paid from this fund before, so a later change of holder does
+     * not rewrite who paid. Null when the request does not put the expense on the fund.
+     */
+    private List<PayerLine> updatedFundPayers(Expense expense, UpdateExpenseRequest request, BigDecimal amount,
+                                              TripRoster roster, List<PayerLine> previousPayers) {
+        if (!Boolean.TRUE.equals(request.getPaidFromFund())) return null;
+        TripFund fund = fundToPayFrom(expense.getTripId(), expense.getCurrency(), roster);
+        boolean wasOnThisFund = fund.getId().equals(expense.getFundId()) && previousPayers.size() == 1;
+        ParticipantRef payer = wasOnThisFund ? previousPayers.get(0).participant() : TripFundService.holderOf(fund);
+        expense.setFundId(fund.getId());
+        return List.of(new PayerLine(payer, amount));
+    }
+
+    /**
+     * {@code paidFromFund: false} takes the expense off the fund. Absent (every build before the
+     * fund) keeps it on the fund only while it is still paid by that one payer in the fund's
+     * currency: an older build that changed who paid has taken it off the fund.
+     */
+    private void keepFundOnlyIfUnchanged(Expense expense, UpdateExpenseRequest request, List<PayerLine> payers,
+                                         List<PayerLine> previousPayers) {
+        if (expense.getFundId() == null) return;
+        if (Boolean.FALSE.equals(request.getPaidFromFund())) {
+            expense.setFundId(null);
+            return;
+        }
+        boolean samePayer = payers.size() == 1 && previousPayers.size() == 1
+                && payers.get(0).participant().equals(previousPayers.get(0).participant());
+        boolean sameFund = tripFundRepository.findLiveByTripId(expense.getTripId())
+                .filter(fund -> fund.getId().equals(expense.getFundId()))
+                .filter(fund -> fund.getCurrency().equalsIgnoreCase(expense.getCurrency()))
+                .isPresent();
+        if (!samePayer || !sameFund) expense.setFundId(null);
     }
 
     /**
@@ -872,6 +941,8 @@ public class ExpenseServiceImpl implements ExpenseService {
                                 .build())
                         .toList())
                 .splitMethod(splitMethodOf(expense, splits).name())
+                .paidFromFund(expense.getFundId() != null)
+                .fundId(expense.getFundId())
                 .build();
     }
 

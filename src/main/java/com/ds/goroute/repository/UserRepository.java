@@ -19,9 +19,6 @@ public interface UserRepository {
     /** Counts soft-deleted rows too: the UNIQUE constraint on {@code users.username} does. */
     boolean existsByUsername(String username);
 
-    /** Whether {@code url} is a photo on one of {@code userId}'s check-ins. */
-    boolean ownsCheckinPhoto(UUID userId, String url);
-
     Optional<User> findByProviderId(String providerId);
     
     /** Batch form of {@link #findById}. Ids not found — or soft-deleted — are simply absent. */

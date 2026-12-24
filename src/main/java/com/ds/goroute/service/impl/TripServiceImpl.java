@@ -114,6 +114,12 @@ public class TripServiceImpl implements TripService {
     private final ImageStorageCleanupService imageStorageCleanupService;
     private final TripRealtimePublisher tripRealtimePublisher;
     private final com.ds.goroute.service.TrackService trackService;
+    /**
+     * Field-injected so the positional constructor the tests call stays as it is; null there,
+     * which deleteTrip tolerates.
+     */
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.ds.goroute.service.TripDocumentService tripDocumentService;
     private final TripDestinationRepository tripDestinationRepository;
     private final SocialNotificationService socialNotificationService;
     private final UserCheckinService userCheckinService;
@@ -615,6 +621,8 @@ public class TripServiceImpl implements TripService {
         tripChatService.onTripDeleted(tripId, deleteChat);
         // Routes recorded in a deleted trip have nothing left to belong to (TR-24).
         trackService.onTripDeleted(tripId);
+        // Tickets, visas and ID copies go with the trip, files included (E02-S09).
+        if (tripDocumentService != null) tripDocumentService.onTripDeleted(tripId);
         log.info("Trip deleted: {}", tripId);
 
         notificationHelper.emitTripDeleted(trip, userId);
@@ -870,6 +878,12 @@ public class TripServiceImpl implements TripService {
             return;
         }
 
+        // A guest exists only as rows of this trip: deleting one still named by an expense or a
+        // payment leaves a "Guest" in the balances that nobody can settle with.
+        if (Boolean.TRUE.equals(member.getIsGuest()) && guestLedgerMover.isOnLedger(memberId)) {
+            throw new BusinessException(ErrorConstant.TRIP_GUEST_ON_LEDGER,
+                    "This guest is still on the trip's expenses or payments");
+        }
         tripMemberRepository.deleteById(memberId);
         tripChatService.onMembershipChanged(tripId);
         if (member.getUserId() != null) {
@@ -1508,6 +1522,9 @@ public class TripServiceImpl implements TripService {
             if (sameSettlement) {
                 userSplit.setAmount(userSplit.getAmount().add(guestSplit.getAmount()));
                 expenseSplitRepository.update(userSplit);
+                // The guest share's "paid" mark now stands for part of the merged share; without
+                // the new link it would outlive the expense once that is deleted.
+                guestLedgerMover.relinkShare(guestSplit.getId(), userSplit.getId());
                 expenseSplitRepository.delete(guestSplit.getId());
                 merged++;
                 continue;

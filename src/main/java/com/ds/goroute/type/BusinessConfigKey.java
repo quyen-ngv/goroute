@@ -20,6 +20,12 @@ public enum BusinessConfigKey {
     TRIP_WEATHER_ALERT_ENABLED("TRIP_WEATHER", "ALERT_ENABLED", false),
     /** Rain chance, in percent, from which that alert goes out even when no advisory is raised. */
     TRIP_WEATHER_ALERT_RAIN_PERCENT("TRIP_WEATHER", "ALERT_RAIN_PERCENT", 80, 50, 100),
+    /** Trip document wallet (E02-S09) for everyone; beta users always have it. */
+    TRIP_DOCUMENTS_ENABLED("TRIP_DOCUMENTS", "ENABLED", false),
+    /** Documents one person may keep in one trip on the free plan (TripDocumentLimits). */
+    TRIP_DOCUMENTS_FREE_MAX_PER_TRIP("TRIP_DOCUMENTS", "FREE_MAX_PER_TRIP", 20, 1, 500),
+    /** Largest document file, in MB; the servlet caps a request at 50 MB. */
+    TRIP_DOCUMENTS_MAX_FILE_MB("TRIP_DOCUMENTS", "MAX_FILE_MB", 10, 1, 40),
     PLACE_REVIEW_REFRESH_MAX_REVIEWS("PLACE_REVIEW", "DEFAULT_REFRESH_MAX_REVIEWS", 200, 1, 200),
     /**
      * Gates the scraper worker's daily review refresh. The worker reads this before every
@@ -54,6 +60,8 @@ public enum BusinessConfigKey {
     MODERATION_STRICTNESS_CHAT("MODERATION", "STRICTNESS_CHAT", "KEYWORD_BLOCK_ONLY"),
     MODERATION_STRICTNESS_PRIVATE("MODERATION", "STRICTNESS_PRIVATE", "OFF"),
     MODERATION_POLICY_VERSION("MODERATION", "POLICY_VERSION", "1.0.0"),
+    /** Authors may appeal a takedown once (E10-S03.6, V316). Beta users always may. */
+    MODERATION_APPEALS_ENABLED("MODERATION", "APPEALS_ENABLED", false),
 
     // --- AI credits (V254): every user-triggered model call is charged its cost ---------
     /** Credits charged = cost_usd x MARKUP / USD_PER_CREDIT; 1.2 is a 20% margin. */
@@ -102,6 +110,8 @@ public enum BusinessConfigKey {
     CHECKIN_MUSIC_ENABLED("CHECKIN", "MUSIC_ENABLED", false),
     /** Lets everyone use the camera's filters and frames; beta users always can. */
     CHECKIN_CAMERA_LOOKS_ENABLED("CHECKIN", "CAMERA_LOOKS_ENABLED", false),
+    /** Lets everyone tag travel companions on a check-in (V315); beta users always can. */
+    CHECKIN_COMPANIONS_ENABLED("CHECKIN", "COMPANIONS_ENABLED", false),
     CHECKIN_LOCATION_KEY_PRECISION("CHECKIN", "LOCATION_KEY_PRECISION", 4, 2, 6),
     CHECKIN_GALLERY_ALLOWED_FOR_FREE("CHECKIN", "GALLERY_ALLOWED_FOR_FREE", true),
     CHECKIN_GUIDE_SCREEN_ENABLED("CHECKIN", "GUIDE_SCREEN_ENABLED", true),
@@ -157,6 +167,8 @@ public enum BusinessConfigKey {
     EXPENSE_PAYMENT_REMINDER_DAILY_MAX("EXPENSE", "PAYMENT_REMINDER_DAILY_MAX", 2, 1, 20),
     /** Everyone may scan a receipt into an expense; beta users (USER.BETA_USER) may while this is off. */
     EXPENSE_RECEIPT_SCAN_ENABLED("EXPENSE", "RECEIPT_SCAN_ENABLED", false),
+    /** Everyone may keep a shared trip fund ("quỹ chung"); beta users (USER.BETA_USER) may while this is off. */
+    LEDGER_SHARED_FUND_ENABLED("LEDGER", "SHARED_FUND_ENABLED", false),
 
     // --- Epic 11: marketplace partner finance ---------------------------------------
     /**
@@ -348,6 +360,7 @@ public enum BusinessConfigKey {
     TRIP_OPTIMIZER_ENABLED("TRIP_OPTIMIZER", "ENABLED", false),
     /** AI trip creation re-orders each day with the optimiser before saving (beta users always on, V309). */
     TRIP_OPTIMIZER_ON_AI_TRIP("TRIP_OPTIMIZER", "ON_AI_TRIP", false),
+
     // Days before the first and after the last day of a trip that still accept points (TR-02).
     TRACKER_WINDOW_PAD_DAYS("TRACKER", "WINDOW_PAD_DAYS", 1, 0, 3),
     // A point whose reported accuracy is worse than this (m) is dropped, per recording mode.
@@ -444,6 +457,28 @@ public enum BusinessConfigKey {
     PLACE_EDIT_MAX_REWARDS_PER_DAY("PLACE_EDIT", "MAX_REWARDS_PER_DAY", 5, 0, 100),
     /** Comma-separated hosts a suggested website may not point at (link shorteners). */
     PLACE_EDIT_WEBSITE_BLOCKED_HOSTS("PLACE_EDIT", "WEBSITE_BLOCKED_HOSTS", "bit.ly,tinyurl.com,t.co,goo.gl"),
+
+    // --- Epic 09: place spots, places Google Maps does not have (V313) ------------------
+    /** Opens place spots to everyone; beta users always pass. Reported as `enabled` by /place-spots/check. */
+    PLACE_SPOT_ENABLED("PLACE_SPOT", "ENABLED", false),
+    /** Spots one person may send in the last 24 hours (rolling, cancelled ones count). */
+    PLACE_SPOT_MAX_SUBMISSIONS_PER_DAY("PLACE_SPOT", "MAX_SUBMISSIONS_PER_DAY", 200, 1, 10000),
+
+    // --- Epic 01: in-app feedback and star rating (V319, story S06) ------------------------
+    /** The in-app feedback form; off keeps the Settings row on the external link. Beta users always pass. */
+    APP_FEEDBACK_ENABLED("APP_FEEDBACK", "ENABLED", false),
+    /** Asks "Bạn thấy OnDetour thế nào?" once after a good moment; beta users always pass. */
+    APP_FEEDBACK_PROMPT_ENABLED("APP_FEEDBACK", "PROMPT_ENABLED", false),
+    /** No automatic question in the first days after install. */
+    APP_FEEDBACK_PROMPT_MIN_INSTALL_DAYS("APP_FEEDBACK", "PROMPT_MIN_INSTALL_DAYS", 3, 0, 365),
+    /** Days without a question after it was shown (answered or dismissed) or after any rating. */
+    APP_FEEDBACK_PROMPT_COOLDOWN_DAYS("APP_FEEDBACK", "PROMPT_COOLDOWN_DAYS", 120, 1, 3650),
+    /** Dismissals after which the question is never asked again on that device. */
+    APP_FEEDBACK_PROMPT_MAX_DISMISSALS("APP_FEEDBACK", "PROMPT_MAX_DISMISSALS", 2, 1, 10),
+    /** The person's nth check-in counts as a good moment. */
+    APP_FEEDBACK_PROMPT_CHECKIN_MILESTONE("APP_FEEDBACK", "PROMPT_CHECKIN_MILESTONE", 5, 1, 1000),
+    /** Feedback one person may send in the last 24 hours (rolling). */
+    APP_FEEDBACK_MAX_PER_DAY("APP_FEEDBACK", "MAX_PER_DAY", 10, 1, 100),
 
     // --- Epic 06: per-user limits on the app's Goong search proxy ---------------------
     // Every autocomplete and place-detail call through /v1/api/goong is a paid Goong

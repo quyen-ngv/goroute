@@ -78,6 +78,10 @@ public enum NotificationType {
     // postTitle instead of placeName and deepLink /posts/{postId}. Not offered by the moments
     // popup, whose cards only know check-ins and trips.
     FOLLOWING_POST,
+    // The author of a check-in tagged the recipient as having been there with them ("Đi cùng",
+    // V315). One row per tag; never sent again for the same check-in. Data: checkinId, actorName,
+    // placeName, deepLink /checkins/{id}, plus title/body for apps that do not know the type.
+    CHECKIN_COMPANION_TAGGED,
 
     // Other
     ROUTE_OPTIMIZED,
@@ -185,5 +189,15 @@ public enum NotificationType {
     // deepLink "/place/<placeId>". An operator applied at least one change; sent to the submitter.
     PLACE_EDIT_APPROVED,
     // An operator applied nothing of the suggestion; sent to the submitter.
-    PLACE_EDIT_REJECTED
+    PLACE_EDIT_REJECTED,
+    // Moderation (epic 10, S03.6). Data: takedownId, contentType, contentId, reasonCode, title, body
+    // (title/body pre-rendered in the recipient's language for app versions that do not know the
+    // type). Deliberately no deepLink: an older app would follow it from a push to a route it does
+    // not have; the app builds /moderation/takedowns/<takedownId> itself.
+    // Moderation hid, removed or rejected the recipient's content.
+    MODERATION_CONTENT_HIDDEN,
+    // An operator restored the content after the author's appeal. Data as above plus decisionNote.
+    MODERATION_APPEAL_ACCEPTED,
+    // An operator kept the content hidden after the appeal (decisionNote is the final word).
+    MODERATION_APPEAL_REJECTED
 }

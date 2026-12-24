@@ -76,6 +76,16 @@ public interface UserCheckinMapper {
 
     long countByUser(@Param("userId") UUID userId, @Param("includePrivate") boolean includePrivate);
 
+    /**
+     * The public check-ins {@code userId} was tagged on as a companion (V315), newest posted
+     * first, without removed or taken-down posts, and without authors blocked either way with
+     * {@code userId} or with {@code viewerId} (null for a guest).
+     */
+    List<UserCheckin> findTaggedForUser(@Param("userId") UUID userId,
+                                        @Param("viewerId") UUID viewerId,
+                                        @Param("limit") int limit,
+                                        @Param("offset") int offset);
+
     List<UserCheckin> findByPlace(@Param("placeId") UUID placeId,
                                   @Param("limit") int limit,
                                   @Param("offset") int offset);

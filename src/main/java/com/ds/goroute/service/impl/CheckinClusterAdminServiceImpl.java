@@ -150,6 +150,12 @@ public class CheckinClusterAdminServiceImpl implements CheckinClusterAdminServic
                 operatorId, locationKey, decision.getPlaceId());
     }
 
+    @Override
+    @Transactional
+    public void attachLocationToPlace(String locationKey, UUID placeId) {
+        attachClusterToPlace(locationKey, placeId);
+    }
+
     /**
      * Attaches every check-in in the cluster to the place and converts the scores people
      * already gave into real reviews.

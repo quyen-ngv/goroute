@@ -93,6 +93,8 @@ public class TripBookServiceImpl implements TripBookService {
                 .sorted(activityComparator())
                 .toList();
         List<MediaAsset> memories = mediaAssetRepository.findTripMemoriesByTripId(tripId).stream()
+                // A book page is print: a video has nothing to put in a photo slot.
+                .filter(memory -> !"VIDEO".equalsIgnoreCase(memory.getMediaType()))
                 .sorted(Comparator.comparing(MediaAsset::getCreatedAt, Comparator.nullsLast(Comparator.naturalOrder())))
                 .toList();
         Map<UUID, List<MediaAsset>> memoriesByActivity = memories.stream()

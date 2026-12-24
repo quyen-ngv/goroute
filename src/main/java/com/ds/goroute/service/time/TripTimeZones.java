@@ -20,8 +20,9 @@ import java.util.List;
  * The zone a trip's itinerary is written in: the destination's.
  *
  * <p>{@code trips.timezone} is filled in the background ({@link #resolvePending}) from the
- * destination point, so every way of creating a trip (manual, AI, copy) gets one without each
- * path knowing about it. Until then, a destination inside Vietnam's box reads as Vietnam time;
+ * destination point (or, without one, the first activity that has coordinates), so every way
+ * of creating a trip (manual, AI, copy) gets one without each path knowing about it. Until
+ * then, a destination inside Vietnam's box reads as Vietnam time;
  * anything else reads as unknown and the app falls back to the device zone.
  */
 @Slf4j

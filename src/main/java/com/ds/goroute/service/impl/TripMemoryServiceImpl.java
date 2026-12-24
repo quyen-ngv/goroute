@@ -101,7 +101,7 @@ public class TripMemoryServiceImpl implements TripMemoryService {
                 .activityId(request.getActivityId())
                 .entityType(request.getActivityId() != null ? "TRIP_ACTIVITY_MEMORY" : "TRIP_MEMORY")
                 .entityId(request.getActivityId() != null ? request.getActivityId() : tripId)
-                .mediaType("IMAGE")
+                .mediaType(isOwnCheckinVideo(url, userId) ? "VIDEO" : "IMAGE")
                 .assetRole("MEMORY")
                 .url(url)
                 .caption(request.getCaption())
@@ -223,6 +223,15 @@ public class TripMemoryServiceImpl implements TripMemoryService {
             throw new BusinessException(ErrorConstant.NOT_FOUND, "Memory not found");
         }
         return asset;
+    }
+
+    /**
+     * The app copies a check-in's media here by URL. Its video was already checked (who may
+     * post one, how long) when it was uploaded for the check-in, so it is not asked for PRO
+     * again the way {@link #addTripVideoMemory} does.
+     */
+    private boolean isOwnCheckinVideo(String url, UUID userId) {
+        return url.contains(UserCheckinServiceImpl.VIDEO_PREFIX + userId + "/");
     }
 
     private String trimToNull(String value) {

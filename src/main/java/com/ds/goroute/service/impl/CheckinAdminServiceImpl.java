@@ -21,7 +21,6 @@ import com.ds.goroute.repository.UserCheckinRepository;
 import com.ds.goroute.repository.UserRepository;
 import com.ds.goroute.service.CheckinAdminService;
 import com.ds.goroute.service.ContentModerationService;
-import com.ds.goroute.service.NotificationService;
 import com.ds.goroute.service.PassportService;
 import com.ds.goroute.service.ReviewScoringService;
 import com.ds.goroute.service.ReviewService;
@@ -29,9 +28,11 @@ import com.ds.goroute.service.UserCheckinService;
 import com.ds.goroute.service.checkin.CheckinReviewConverter;
 import com.ds.goroute.service.checkin.CheckinVerifier;
 import com.ds.goroute.service.checkin.LocationKeyFactory;
+import com.ds.goroute.service.moderation.ModerationNotifier;
+import com.ds.goroute.service.moderation.TakedownSnapshot;
 import com.ds.goroute.type.ModeratedContentType;
-import com.ds.goroute.type.NotificationType;
-import com.ds.goroute.utils.ErrorMessages;
+import com.ds.goroute.type.ModerationCategory;
+import com.ds.goroute.type.TakedownReason;
 import com.ds.goroute.utils.JsonUtils;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -62,7 +63,7 @@ public class CheckinAdminServiceImpl implements CheckinAdminService {
     private final PlaceRepository placeRepository;
     private final ModerationFlagRepository flagRepository;
     private final ContentModerationService contentModerationService;
-    private final NotificationService notificationService;
+    private final ModerationNotifier moderationNotifier;
     private final CheckinReviewConverter reviewConverter;
     private final ReviewService reviewService;
     private final ReviewScoringService scoringService;
@@ -133,17 +134,9 @@ public class CheckinAdminServiceImpl implements CheckinAdminService {
     public void hide(UUID adminId, UUID checkinId, HideCheckinRequest request) {
         UserCheckin checkin = checkinRepository.findById(checkinId)
                 .orElseThrow(() -> new BusinessException(ErrorConstant.NOT_FOUND, "Check-in not found"));
-        flagRepository.insertTakedown(ContentTakedown.builder()
-                .id(UUID.randomUUID())
-                .contentType(ModeratedContentType.CHECKIN)
-                .contentId(checkinId)
-                .ownerId(checkin.getUserId())
-                .category(request.getCategory())
-                .reason(request.getReason())
-                .removedBy(adminId)
-                .removedAt(LocalDateTime.now())
-                .build());
-        notifyOwner(checkin, adminId, request.getReason());
+        flagRepository.insertTakedown(takedown(checkin, adminId, request.getCategory(),
+                request.getReasonCode(), request.getReason(), false));
+        moderationNotifier.contentHidden(ModeratedContentType.CHECKIN, checkinId, adminId);
     }
 
     @Override
@@ -160,19 +153,40 @@ public class CheckinAdminServiceImpl implements CheckinAdminService {
         UserCheckin checkin = checkinRepository.findById(checkinId)
                 .filter(found -> !Boolean.TRUE.equals(found.getIsRemoved()))
                 .orElseThrow(() -> new BusinessException(ErrorConstant.NOT_FOUND, "Check-in not found"));
+        // Read before the removal: what the author is shown must outlive the row.
+        ContentTakedown takedown = takedown(checkin, adminId, request.getCategory(),
+                request.getReasonCode(), request.getReason(), true);
         checkinService.removeAsAdmin(checkinId, request.isDeleteReview());
         // The removed row has no removed_by of its own: the takedown says who and why.
-        flagRepository.insertTakedown(ContentTakedown.builder()
+        flagRepository.insertTakedown(takedown);
+        moderationNotifier.contentHidden(ModeratedContentType.CHECKIN, checkinId, adminId);
+    }
+
+    /** The takedown of a check-in, with what its author will be shown of it. */
+    private ContentTakedown takedown(UserCheckin checkin, UUID adminId, ModerationCategory category,
+                                     TakedownReason reasonCode, String note, boolean contentDeleted) {
+        String firstPhoto = checkinRepository.findPhotosForCheckins(List.of(checkin.getId())).stream()
+                .sorted(Comparator.comparing(UserCheckinPhoto::getPosition,
+                        Comparator.nullsLast(Comparator.naturalOrder())))
+                .map(UserCheckinPhoto::imageUrl)
+                .filter(Objects::nonNull)
+                .findFirst()
+                .orElse(null);
+        String title = checkin.getCustomName() != null ? checkin.getCustomName() : checkin.getLocationName();
+        return ContentTakedown.builder()
                 .id(UUID.randomUUID())
                 .contentType(ModeratedContentType.CHECKIN)
-                .contentId(checkinId)
+                .contentId(checkin.getId())
                 .ownerId(checkin.getUserId())
-                .category(request.getCategory())
-                .reason(request.getReason())
+                .category(category)
+                .reason(note)
+                .reasonCode(TakedownReason.resolve(reasonCode, category))
+                .authorNote(note)
+                .contentSnapshot(TakedownSnapshot.of(title, checkin.getCaption(), firstPhoto))
+                .contentDeleted(contentDeleted)
                 .removedBy(adminId)
                 .removedAt(LocalDateTime.now())
-                .build());
-        notifyOwner(checkin, adminId, request.getReason());
+                .build();
     }
 
     @Override
@@ -329,23 +343,6 @@ public class CheckinAdminServiceImpl implements CheckinAdminService {
     }
 
     /** A silent hide creates a support ticket; a failed notification must not undo it either. */
-    private void notifyOwner(UserCheckin checkin, UUID adminId, String reason) {
-        try {
-            notificationService.createNotification(
-                    checkin.getUserId(),
-                    null,
-                    NotificationType.ADMIN_MESSAGE,
-                    ErrorMessages.of(ErrorConstant.CONTENT_TAKEN_DOWN),
-                    reason,
-                    Map.of("contentType", ModeratedContentType.CHECKIN.name(),
-                            "contentId", checkin.getId().toString()),
-                    adminId);
-        } catch (RuntimeException exception) {
-            log.warn("Could not notify {} about a checkin takedown: {}",
-                    checkin.getUserId(), exception.getMessage(), exception);
-        }
-    }
-
     private List<AdminCheckinResponse> toResponses(List<UserCheckin> checkins) {
         if (checkins.isEmpty()) {
             return List.of();

@@ -1,10 +1,14 @@
 package com.ds.goroute.controller;
 
 import com.ds.goroute.annotations.CurrentUser;
+import com.ds.goroute.constant.ErrorConstant;
+import com.ds.goroute.exception.BusinessException;
 import com.ds.goroute.dto.BaseResponse;
+import com.ds.goroute.dto.request.DecideModerationAppealRequest;
 import com.ds.goroute.dto.request.ModerationPreviewRequest;
 import com.ds.goroute.dto.request.ResolveModerationFlagRequest;
 import com.ds.goroute.dto.request.UpsertModerationTermRequest;
+import com.ds.goroute.dto.response.AdminModerationAppealResponse;
 import com.ds.goroute.dto.response.ModerationFlagResponse;
 import com.ds.goroute.dto.response.ModerationMetricsResponse;
 import com.ds.goroute.dto.response.ModerationPreviewResponse;
@@ -12,7 +16,9 @@ import com.ds.goroute.dto.response.ModerationTermAuditResponse;
 import com.ds.goroute.dto.response.ModerationTermResponse;
 import com.ds.goroute.dto.response.PageResponse;
 import com.ds.goroute.service.ModerationAdminService;
+import com.ds.goroute.service.ModerationAppealService;
 import com.ds.goroute.type.ModeratedContentType;
+import com.ds.goroute.type.ModerationAppealStatus;
 import com.ds.goroute.type.ModerationCategory;
 import com.ds.goroute.type.ModerationFlagSource;
 import com.ds.goroute.type.ModerationFlagStatus;
@@ -49,6 +55,7 @@ public class AdminModerationController extends BaseController {
     private static final int MAX_METRICS_DAYS = 365;
 
     private final ModerationAdminService service;
+    private final ModerationAppealService appealService;
 
     // --- MOD-02 ---------------------------------------------------------------------
 
@@ -137,6 +144,30 @@ public class AdminModerationController extends BaseController {
         return ResponseEntity.ok(ofSucceeded(service.resolve(userId, id, request)));
     }
 
+    // --- E10-S03.6: appeals ("Khiếu nại") ---------------------------------------------
+
+    @GetMapping("/appeals")
+    @PreAuthorize("@adminAuthorization.can(authentication,'moderation-appeals','get')")
+    public ResponseEntity<BaseResponse<PageResponse<AdminModerationAppealResponse>>> appeals(
+            @RequestParam(required = false, defaultValue = "PENDING") String status,
+            @RequestParam(defaultValue = "0") @Min(0) int page,
+            @RequestParam(defaultValue = "50") @Min(1) @Max(MAX_PAGE_SIZE) int size) {
+        // "ALL" lists every appeal; anything else must be a ModerationAppealStatus.
+        String filter = appealStatusFilter(status);
+        List<AdminModerationAppealResponse> items = appealService.queue(filter, page, size);
+        long total = appealService.countQueue(filter);
+        return ResponseEntity.ok(ofSucceeded(PageResponse.of(items, total, page, size)));
+    }
+
+    @PostMapping("/appeals/{id}/decide")
+    @PreAuthorize("@adminAuthorization.can(authentication,'moderation-appeals','update')")
+    public ResponseEntity<BaseResponse<AdminModerationAppealResponse>> decideAppeal(
+            @PathVariable UUID id,
+            @Valid @RequestBody DecideModerationAppealRequest request,
+            @CurrentUser UUID userId) {
+        return ResponseEntity.ok(ofSucceeded(appealService.decide(userId, id, request)));
+    }
+
     // --- MOD-08 ---------------------------------------------------------------------
 
     @GetMapping("/metrics")
@@ -144,6 +175,17 @@ public class AdminModerationController extends BaseController {
     public ResponseEntity<BaseResponse<ModerationMetricsResponse>> metrics(
             @RequestParam(defaultValue = "7") @Min(1) @Max(MAX_METRICS_DAYS) int days) {
         return ResponseEntity.ok(ofSucceeded(service.metrics(days)));
+    }
+
+    private static String appealStatusFilter(String status) {
+        if ("ALL".equalsIgnoreCase(status)) {
+            return null;
+        }
+        try {
+            return ModerationAppealStatus.valueOf(status.trim().toUpperCase(java.util.Locale.ROOT)).name();
+        } catch (IllegalArgumentException exception) {
+            throw new BusinessException(ErrorConstant.INVALID_PARAMETERS, "status must be PENDING, RESTORED, UPHELD or ALL");
+        }
     }
 
     private String name(Enum<?> value) {

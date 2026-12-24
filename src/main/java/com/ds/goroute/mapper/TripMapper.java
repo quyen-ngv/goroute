@@ -112,10 +112,13 @@ public interface TripMapper {
     List<Trip> selectNotificationCandidates(@Param("fromDate") LocalDate fromDate,
                                             @Param("toDate") LocalDate toDate);
 
-    /** Trips with a destination point but no resolved zone yet, oldest change first. */
+    /**
+     * Trips with no resolved zone yet and a point to look one up at (the destination, else the
+     * first activity with coordinates, in {@code destinationLat/Lng}), latest change first.
+     */
     List<Trip> selectWithoutTimezone(@Param("limit") int limit);
 
-    /** Sets the zone only while the destination is still the one it was resolved for. */
+    /** Sets the zone only while the destination is still the one it was resolved for, or still unset. */
     int updateTimezone(@Param("id") UUID id,
                        @Param("timezone") String timezone,
                        @Param("destinationLat") java.math.BigDecimal destinationLat,

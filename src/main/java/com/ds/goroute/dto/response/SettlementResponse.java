@@ -29,4 +29,17 @@ public class SettlementResponse {
     private WalletPersonResponse createdBy;
     private LocalDateTime createdAt;
     private Boolean deleted;
+    /** PAYMENT, SHARE_MARK, FUND_CONTRIBUTION, FUND_REFUND or FUND_HANDOVER (V314). */
+    private String kind;
+    /** The trip fund a FUND_* settlement belongs to. */
+    private UUID fundId;
+    /** The share an old build's "mark as paid" stands for (SHARE_MARK). */
+    private UUID splitId;
+    /** Last edit through PUT /settlements/{id}; null when never edited. */
+    private LocalDateTime editedAt;
+    /**
+     * For a deleted one: whether restore is allowed. False for a "mark as paid" whose share no
+     * longer exists, changed amount or was marked paid again since.
+     */
+    private Boolean restorable;
 }

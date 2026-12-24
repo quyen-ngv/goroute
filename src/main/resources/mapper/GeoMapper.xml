@@ -244,4 +244,28 @@
     <select id="countCheckinsWithoutWard" resultType="long">
         SELECT COUNT(*) FROM user_checkins WHERE ward_code IS NULL AND is_removed = FALSE
     </select>
+
+    <!-- Every active province and ward for the in-memory name search (GeoNameSearch). Runs once
+         per process: boundaries only change with a dataset import. Ward centre is a point on
+         the display polygon's surface, so it is always inside the ward. The provinces table has
+         its own latitude/longitude, so every column is qualified. -->
+    <select id="findSearchEntries" resultType="com.ds.goroute.entity.GeoSearchEntry">
+        SELECT 'PROVINCE' AS type, p.code, p.name, COALESCE(p.full_name, p.name) AS fullName,
+               p.name AS provinceName,
+               p.latitude::float8 AS latitude, p.longitude::float8 AS longitude,
+               ST_XMin(p.bbox) AS minLng, ST_YMin(p.bbox) AS minLat,
+               ST_XMax(p.bbox) AS maxLng, ST_YMax(p.bbox) AS maxLat
+        FROM provinces p
+        WHERE p.is_active = TRUE
+        UNION ALL
+        SELECT 'WARD' AS type, w.code, w.name, w.full_name || ', ' || pr.name AS fullName,
+               pr.name AS provinceName,
+               ST_Y(ST_PointOnSurface(w.geom_display)) AS latitude,
+               ST_X(ST_PointOnSurface(w.geom_display)) AS longitude,
+               ST_XMin(w.geom_display) AS minLng, ST_YMin(w.geom_display) AS minLat,
+               ST_XMax(w.geom_display) AS maxLng, ST_YMax(w.geom_display) AS maxLat
+        FROM wards w
+        JOIN provinces pr ON pr.code = w.province_code
+        WHERE w.is_active = TRUE
+    </select>
 </mapper>

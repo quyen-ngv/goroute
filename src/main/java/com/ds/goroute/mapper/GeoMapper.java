@@ -74,4 +74,7 @@ public interface GeoMapper {
     long countPlacesWithoutWard();
 
     long countCheckinsWithoutWard();
+
+    /** Every active province and ward, for the in-memory name search. */
+    List<com.ds.goroute.entity.GeoSearchEntry> findSearchEntries();
 }

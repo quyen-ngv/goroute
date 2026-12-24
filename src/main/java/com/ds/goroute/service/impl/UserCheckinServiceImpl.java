@@ -6,6 +6,7 @@ import com.ds.goroute.dto.FeedGeoFilter;
 import com.ds.goroute.dto.FeedPlaceKind;
 import com.ds.goroute.dto.request.CreateUserCheckinRequest;
 import com.ds.goroute.dto.request.UpdateUserCheckinRequest;
+import com.ds.goroute.dto.response.CheckinCompanionResponse;
 import com.ds.goroute.dto.response.CheckinContextResponse;
 import com.ds.goroute.dto.response.CheckinPhotoResponse;
 import com.ds.goroute.dto.response.CheckinVideoUploadResponse;
@@ -49,6 +50,7 @@ import com.ds.goroute.service.ReviewScoringService;
 import com.ds.goroute.service.ReviewService;
 import com.ds.goroute.service.TripAccessGuard;
 import com.ds.goroute.service.UserGuideService;
+import com.ds.goroute.service.checkin.CheckinCompanionService;
 import com.ds.goroute.service.checkin.CheckinRewardCalculator;
 import com.ds.goroute.service.checkin.CheckinRewardService;
 import com.ds.goroute.service.checkin.CheckinVerifier;
@@ -114,7 +116,8 @@ public class UserCheckinServiceImpl implements UserCheckinService {
     private static final String PRO_TIER = "PRO";
 
     /** Storage prefix of check-in videos; the user id follows. */
-    private static final String VIDEO_PREFIX = "checkin-videos/";
+    /** Storage folder of check-in videos, one sub-folder per uploader. */
+    static final String VIDEO_PREFIX = "checkin-videos/";
 
     /** How close to a stop of the itinerary counts as having been there. */
     private static final double ACTIVITY_VISIT_RADIUS_METERS = 200;
@@ -150,6 +153,7 @@ public class UserCheckinServiceImpl implements UserCheckinService {
     private final BetaAccessService betaAccess;
     private final UserGuideService userGuideService;
     private final MusicTrackService musicTrackService;
+    private final CheckinCompanionService companionService;
     private final com.ds.goroute.localevent.persistence.LocalEventRepository localEventRepository;
 
     @Override
@@ -200,6 +204,7 @@ public class UserCheckinServiceImpl implements UserCheckinService {
                 .maxVideoSeconds(config.getInt(BusinessConfigKey.CHECKIN_MAX_VIDEO_SECONDS))
                 .musicAllowed(isMusicAllowed(userId))
                 .cameraLooksAllowed(isCameraLooksAllowed(userId))
+                .companionsAllowed(companionService.isAllowed(userId))
                 .maxCaptionLength(config.getInt(BusinessConfigKey.CHECKIN_MAX_CAPTION_LENGTH))
                 .verifyRadiusMeters(assessment.effectiveRadiusMeters())
                 .placeSpecificRadius(place.map(Place::getVerificationRadiusMeters)
@@ -326,6 +331,7 @@ public class UserCheckinServiceImpl implements UserCheckinService {
         }
         checkinRepository.insert(checkin);
         storePhotos(checkin.getId(), photos, now, List.of());
+        companionService.replace(checkin, request.getCompanionUserIds(), displayName(checkin));
 
         // A check-in made to satisfy a quest checkpoint is linked back to the run (D13); the
         // checkpoint then counts as passed. Best-effort so a quest hiccup never fails the check-in.
@@ -516,6 +522,7 @@ public class UserCheckinServiceImpl implements UserCheckinService {
         if (checkin.hasCataloguePlace()) {
             scoringService.recalculatePlaceScores(checkin.getPlaceId());
         }
+        companionService.replace(checkin, request.getCompanionUserIds(), displayName(checkin));
         notifyTripCheckinUpdated(checkin, userId);
         return toResponse(checkin, true, userId);
     }
@@ -702,6 +709,13 @@ public class UserCheckinServiceImpl implements UserCheckinService {
         boolean includePrivate = userId.equals(viewerId);
         return toResponses(checkinRepository.findByUser(
                 userId, includePrivate, boundedSize(size), boundedPage(page) * boundedSize(size)), Set.of(), viewerId);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<UserCheckinResponse> byTaggedUser(UUID viewerId, UUID userId, int page, int size) {
+        return toResponses(checkinRepository.findTaggedForUser(
+                userId, viewerId, boundedSize(size), boundedPage(page) * boundedSize(size)), Set.of(), viewerId);
     }
 
     @Override
@@ -1093,7 +1107,18 @@ public class UserCheckinServiceImpl implements UserCheckinService {
         markGuides(responses);
         markMusic(checkins, responses);
         markEvents(checkins, responses);
+        markCompanions(responses, viewerId);
         return responses;
+    }
+
+    /** Fills {@code companions} for the page with one query (V315). */
+    private void markCompanions(List<UserCheckinResponse> responses, UUID viewerId) {
+        if (responses.isEmpty()) return;
+        Map<UUID, List<CheckinCompanionResponse>> byCheckin = companionService.forCheckins(
+                responses.stream().map(UserCheckinResponse::getId).toList(), viewerId);
+        for (UserCheckinResponse response : responses) {
+            response.setCompanions(byCheckin.getOrDefault(response.getId(), List.of()));
+        }
     }
 
     /**
@@ -1237,6 +1262,7 @@ public class UserCheckinServiceImpl implements UserCheckinService {
         markGuides(List.of(response));
         markMusic(List.of(checkin), List.of(response));
         markEvents(List.of(checkin), List.of(response));
+        markCompanions(List.of(response), viewerId);
         return response;
     }
 

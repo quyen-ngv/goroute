@@ -108,6 +108,27 @@ class TripMemoryServiceImplTest {
     }
 
     @Test
+    void keepsOwnCheckinVideoAsVideoWithoutAskingForPro() {
+        UUID ownerId = UUID.randomUUID();
+
+        assertThat(mediaTypeStoredFor(ownerId,
+                "https://example.com/checkin-videos/" + ownerId + "/clip.mp4")).isEqualTo("VIDEO");
+        assertThat(mediaTypeStoredFor(ownerId, "https://example.com/memory.jpg")).isEqualTo("IMAGE");
+    }
+
+    private String mediaTypeStoredFor(UUID ownerId, String url) {
+        UUID tripId = UUID.randomUUID();
+        Trip trip = Trip.builder().id(tripId).ownerId(ownerId).name("Test trip").build();
+        when(tripRepository.findById(tripId)).thenReturn(Optional.of(trip));
+        when(businessConfigService.getInt(BusinessConfigKey.FREE_TRIP_MEMORY_LIMIT)).thenReturn(50);
+        when(aiTripRepository.getSubscriptionTier(ownerId)).thenReturn("FREE");
+        when(userRepository.findById(ownerId)).thenReturn(Optional.empty());
+        CreateTripMemoryRequest request = request();
+        request.setUrl(url);
+        return service.addTripMemory(tripId, request, ownerId).getMediaType();
+    }
+
+    @Test
     void rejectsVideoUploadForNonProUploaderBeforeWritingFile() {
         UUID tripId = UUID.randomUUID();
         UUID ownerId = UUID.randomUUID();

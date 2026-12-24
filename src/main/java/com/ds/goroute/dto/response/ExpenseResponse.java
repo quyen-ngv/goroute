@@ -49,4 +49,8 @@ public class ExpenseResponse {
 
     /** EQUAL, EXACT, PERCENT, SHARES or ADJUSTMENT. */
     private String splitMethod;
+
+    /** Paid from the trip fund; its payer is the fund's holder (V314). */
+    private Boolean paidFromFund;
+    private UUID fundId;
 }

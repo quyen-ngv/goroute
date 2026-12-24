@@ -9,6 +9,7 @@ import com.ds.goroute.repository.ExpenseSplitRepository;
 import com.ds.goroute.repository.SettlementRepository;
 import com.ds.goroute.service.expense.ExpenseComposition.PayerLine;
 import com.ds.goroute.service.expense.ExpenseComposition.SplitLine;
+import com.ds.goroute.type.SettlementKind;
 import com.ds.goroute.type.SettlementMethod;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -197,6 +198,7 @@ public class ExpenseLedgerStore {
                     .method(SettlementMethod.OTHER)
                     .paidAt(now)
                     .splitId(split.getId())
+                    .kind(SettlementKind.SHARE_MARK)
                     .createdBy(actorId)
                     .build());
         }

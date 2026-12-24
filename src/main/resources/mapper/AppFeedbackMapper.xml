@@ -1,0 +1,136 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<mapper namespace="com.ds.goroute.mapper.AppFeedbackMapper">
+
+    <resultMap id="FeedbackMap" type="com.ds.goroute.entity.AppFeedback">
+        <id property="id" column="id"/>
+        <result property="userId" column="user_id"/>
+        <result property="type" column="type" javaType="com.ds.goroute.type.AppFeedbackType"/>
+        <result property="rating" column="rating"/>
+        <result property="tags" column="tags"/>
+        <result property="message" column="message"/>
+        <result property="screenshots" column="screenshots"/>
+        <result property="context" column="context"/>
+        <result property="contactAllowed" column="contact_allowed"/>
+        <result property="source" column="source" javaType="com.ds.goroute.type.AppFeedbackSource"/>
+        <result property="status" column="status" javaType="com.ds.goroute.type.AppFeedbackStatus"/>
+        <result property="adminNote" column="admin_note"/>
+        <result property="handledBy" column="handled_by"/>
+        <result property="handledAt" column="handled_at"/>
+        <result property="createdAt" column="created_at"/>
+        <result property="updatedAt" column="updated_at"/>
+    </resultMap>
+
+    <resultMap id="BucketMap" type="com.ds.goroute.entity.AppFeedbackBucket">
+        <result property="key" column="bucket_key"/>
+        <result property="count" column="bucket_count"/>
+    </resultMap>
+
+    <resultMap id="StatsMap" type="com.ds.goroute.entity.AppFeedbackRatingStats">
+        <result property="total" column="total"/>
+        <result property="ratingCount" column="rating_count"/>
+        <result property="averageRating" column="average_rating"/>
+        <result property="newCount" column="new_count"/>
+    </resultMap>
+
+    <sql id="columns">
+        id, user_id, type, rating, tags::text AS tags, message, screenshots::text AS screenshots,
+        context::text AS context, contact_allowed, source, status, admin_note, handled_by, handled_at,
+        created_at, updated_at
+    </sql>
+
+    <insert id="insert" parameterType="com.ds.goroute.entity.AppFeedback">
+        INSERT INTO app_feedback (
+            id, user_id, type, rating, tags, message, screenshots, context, contact_allowed, source,
+            status, created_at, updated_at
+        ) VALUES (
+            #{id}, #{userId}, #{type}, #{rating,jdbcType=SMALLINT},
+            CAST(COALESCE(#{tags,jdbcType=VARCHAR}, '[]') AS jsonb), #{message,jdbcType=VARCHAR},
+            CAST(COALESCE(#{screenshots,jdbcType=VARCHAR}, '[]') AS jsonb),
+            CAST(COALESCE(#{context,jdbcType=VARCHAR}, '{}') AS jsonb), #{contactAllowed}, #{source},
+            #{status}, #{createdAt}, #{updatedAt}
+        )
+    </insert>
+
+    <select id="findById" resultMap="FeedbackMap">
+        SELECT <include refid="columns"/> FROM app_feedback WHERE id = #{id}
+    </select>
+
+    <!-- idx_app_feedback_user_created serves both. -->
+    <select id="countByUserSince" resultType="long">
+        SELECT COUNT(*) FROM app_feedback WHERE user_id = #{userId} AND created_at &gt;= #{since}
+    </select>
+
+    <select id="findLastRatedAt" resultType="java.time.LocalDateTime">
+        SELECT MAX(created_at) FROM app_feedback WHERE user_id = #{userId} AND type = 'RATING'
+    </select>
+
+    <sql id="adminFilter">
+        <where>
+            <if test="type != null and type != ''">type = #{type}</if>
+            <if test="rating != null">AND rating = #{rating}</if>
+            <if test="tag != null and tag != ''">AND tags @&gt; jsonb_build_array(CAST(#{tag} AS text))</if>
+            <if test="status != null and status != ''">AND status = #{status}</if>
+            <if test="from != null">AND created_at &gt;= #{from}</if>
+            <if test="to != null">AND created_at &lt; #{to}</if>
+        </where>
+    </sql>
+
+    <!-- idx_app_feedback_created / idx_app_feedback_status_created serve the order. -->
+    <select id="findAdminPage" resultMap="FeedbackMap">
+        SELECT <include refid="columns"/>
+        FROM app_feedback
+        <include refid="adminFilter"/>
+        ORDER BY created_at DESC, id DESC
+        LIMIT #{limit} OFFSET #{offset}
+    </select>
+
+    <select id="countAdmin" resultType="long">
+        SELECT COUNT(*) FROM app_feedback <include refid="adminFilter"/>
+    </select>
+
+    <update id="updateHandling">
+        UPDATE app_feedback
+        SET status = #{status},
+            admin_note = #{adminNote,jdbcType=VARCHAR},
+            handled_by = #{handledBy,jdbcType=OTHER},
+            handled_at = #{now},
+            updated_at = #{now}
+        WHERE id = #{id}
+    </update>
+
+    <select id="statsSince" resultMap="StatsMap">
+        SELECT COUNT(*) AS total,
+               COUNT(rating) AS rating_count,
+               AVG(rating)::float8 AS average_rating,
+               COUNT(*) FILTER (WHERE status = 'NEW') AS new_count
+        FROM app_feedback
+        WHERE created_at &gt;= #{since}
+    </select>
+
+    <select id="countTagsSince" resultMap="BucketMap">
+        SELECT tag AS bucket_key, COUNT(*) AS bucket_count
+        FROM app_feedback, jsonb_array_elements_text(tags) AS tag
+        WHERE created_at &gt;= #{since}
+        GROUP BY tag
+        ORDER BY bucket_count DESC, tag
+    </select>
+
+    <select id="countRatingsSince" resultMap="BucketMap">
+        SELECT rating::text AS bucket_key, COUNT(*) AS bucket_count
+        FROM app_feedback
+        WHERE created_at &gt;= #{since} AND rating IS NOT NULL
+        GROUP BY rating
+        ORDER BY rating
+    </select>
+
+    <select id="countTypesSince" resultMap="BucketMap">
+        SELECT type AS bucket_key, COUNT(*) AS bucket_count
+        FROM app_feedback
+        WHERE created_at &gt;= #{since}
+        GROUP BY type
+        ORDER BY bucket_count DESC, type
+    </select>
+</mapper>

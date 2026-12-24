@@ -29,6 +29,11 @@ import java.util.function.Supplier;
 public class HiddenImageResponseConfig implements WebMvcConfigurer {
 
     private static final String ADMIN_PATH_PREFIX = "/v1/api/admin";
+    /**
+     * The author's own takedown screen (E10-S03.6): only the owner can read it, and being shown a
+     * grey placeholder instead of the photo they are told was hidden explains nothing.
+     */
+    private static final String AUTHOR_TAKEDOWN_PATH_PREFIX = "/v1/api/moderation/takedowns";
 
     /** Resolved on first use: MVC configurers are built before most services exist. */
     private final ObjectProvider<HiddenImageService> hiddenImageServiceProvider;
@@ -71,17 +76,18 @@ public class HiddenImageResponseConfig implements WebMvcConfigurer {
         @Override
         public void serialize(String value, JsonGenerator generator, SerializerProvider provider) throws IOException {
             HiddenImageService images = hiddenImageService.get();
-            if (images.isHidden(value) && !isAdminRequest()) {
+            if (images.isHidden(value) && !seesRealImages()) {
                 generator.writeString(images.placeholderUrl());
                 return;
             }
             generator.writeString(value);
         }
 
-        private static boolean isAdminRequest() {
+        private static boolean seesRealImages() {
             if (RequestContextHolder.getRequestAttributes() instanceof ServletRequestAttributes attributes) {
                 HttpServletRequest request = attributes.getRequest();
-                return request.getRequestURI().startsWith(ADMIN_PATH_PREFIX);
+                String uri = request.getRequestURI();
+                return uri.startsWith(ADMIN_PATH_PREFIX) || uri.startsWith(AUTHOR_TAKEDOWN_PATH_PREFIX);
             }
             return false;
         }

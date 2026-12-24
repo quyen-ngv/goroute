@@ -46,6 +46,11 @@
         DELETE FROM user_blocks WHERE blocker_id = #{userId} OR blocked_id = #{userId}
     </delete>
 
+    <!-- "Đi cùng" tags (V315): the person tagged on anyone's check-in, and everyone they tagged. -->
+    <delete id="deleteCheckinCompanions">
+        DELETE FROM user_checkin_companions WHERE user_id = #{userId} OR tagged_by = #{userId}
+    </delete>
+
     <delete id="deleteSavedPlaceMarks">
         DELETE FROM saved_place_marks WHERE user_id = #{userId}
     </delete>
@@ -68,6 +73,24 @@
 
     <delete id="deleteMapSearchUsage">
         DELETE FROM map_search_usage_daily WHERE user_id = #{userId}
+    </delete>
+
+    <!-- Place spots (V313) that never became part of a place go; an approved or merged one stays
+         as the record of where the place came from, without the person's own words. -->
+    <delete id="deleteUndecidedPlaceSpots">
+        DELETE FROM place_spot_submissions
+        WHERE user_id = #{userId} AND status IN ('PENDING', 'REJECTED', 'CANCELLED')
+    </delete>
+
+    <update id="clearDecidedPlaceSpots">
+        UPDATE place_spot_submissions
+        SET review_text = NULL, overall_rating = NULL, checkin_id = NULL, updated_at = NOW()
+        WHERE user_id = #{userId} AND status IN ('APPROVED', 'MERGED')
+    </update>
+
+    <!-- In-app feedback (V319): the person's words, screenshots and device details all go. -->
+    <delete id="deleteAppFeedback">
+        DELETE FROM app_feedback WHERE user_id = #{userId}
     </delete>
 
     <delete id="deleteNotifications">

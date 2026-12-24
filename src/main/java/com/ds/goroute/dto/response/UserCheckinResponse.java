@@ -186,4 +186,11 @@ public class UserCheckinResponse {
      * the order does not change. Null elsewhere.
      */
     private Boolean seen;
+
+    /**
+     * The people the author tagged as having been there ("Đi cùng", V315), in tagging order.
+     * People the viewer blocked (or who blocked the viewer) and deleted accounts are left out.
+     * Empty when nobody is tagged; apps built before companions ignore it.
+     */
+    private List<CheckinCompanionResponse> companions;
 }

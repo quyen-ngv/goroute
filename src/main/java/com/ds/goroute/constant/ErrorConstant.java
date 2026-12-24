@@ -59,6 +59,11 @@ public class ErrorConstant {
 
     public static final int SELF_REFERRAL_NOT_ALLOWED = 4000203;
 
+    /** Trip documents (epic 02, S09): the person already keeps the most documents allowed in this trip. */
+    public static final int TRIP_DOCUMENT_LIMIT_REACHED = 4000231;
+    /** Trip documents: the file is not a JPEG, PNG, WebP image or a PDF. */
+    public static final int TRIP_DOCUMENT_FILE_NOT_SUPPORTED = 4000232;
+
     public static final int CHECKIN_DISTANCE_LIMIT_EXCEEDED = 4000301;
 
     public static final int TRIP_BOOK_SLOT_LOCKED = 4000401;
@@ -74,6 +79,13 @@ public class ErrorConstant {
      * its first number, so the app can tell the user how much there is to fix.
      */
     public static final int TRIP_GUEST_HAS_EXPENSES = 4000503;
+
+    /**
+     * A guest member cannot be removed while the trip's money still names them (a payer, a
+     * share, a live payment or the fund's holder): the balances would keep a "Guest" nobody can
+     * settle with. Remove them from those expenses and payments first, or link them to an account.
+     */
+    public static final int TRIP_GUEST_ON_LEDGER = 4000504;
 
     public static final int SOCIAL_LOCATION_QUEUE_FULL = 4000602;
     public static final int SOCIAL_LOCATION_TEMPORARILY_BLOCKED = 4000603;
@@ -104,6 +116,12 @@ public class ErrorConstant {
     public static final int IMAGE_REJECTED_BY_MODERATION = 4000702;
     public static final int CONTENT_ALREADY_REPORTED = 4000703;
     public static final int CONTENT_TAKEN_DOWN = 4000704;
+    /** One appeal per takedown (E10-S03.6): this one already has an answer pending or given. */
+    public static final int MODERATION_APPEAL_ALREADY_SUBMITTED = 4000705;
+    /** The content is visible again or was deleted, so there is nothing to appeal. */
+    public static final int MODERATION_APPEAL_NOT_ALLOWED = 4000706;
+    /** Appeals are switched off (MODERATION/APPEALS_ENABLED) and the caller is not a beta user. */
+    public static final int MODERATION_APPEALS_DISABLED = 4030711;
 
     /**
      * Check-in (epic 06).
@@ -116,6 +134,10 @@ public class ErrorConstant {
     public static final int CHECKIN_VIDEO_NOT_ALLOWED = 4000806;
     public static final int CHECKIN_VIDEO_TOO_LONG = 4000807;
     public static final int CHECKIN_MUSIC_NOT_ALLOWED = 4000808;
+    /** Tagging travel companions is not open to this user yet (CHECKIN.COMPANIONS_ENABLED). */
+    public static final int CHECKIN_COMPANIONS_NOT_ALLOWED = 4000809;
+    /** A tagged person is not someone the author may tag (not a trip member or follow, or blocked). */
+    public static final int CHECKIN_COMPANION_INVALID = 4000810;
 
     /**
      * Points wallet (epic 08).
@@ -259,6 +281,9 @@ public class ErrorConstant {
     /** Meetups (epic 18) are switched off (MEETUP/ENABLED) and the caller is not a beta user. */
     public static final int MEETUP_DISABLED = 4031601;
 
+    /** The trip document wallet (TRIP_DOCUMENTS/ENABLED) is off and the caller is not a beta user. */
+    public static final int TRIP_DOCUMENTS_DISABLED = 4030201;
+
     /** The caller's declared age is under 18. */
     public static final int MEETUP_UNDERAGE = 4031602;
 
@@ -279,6 +304,12 @@ public class ErrorConstant {
 
     /** Place edit suggestions are switched off (PLACE_EDIT/ENABLED) and the caller is not a beta user. */
     public static final int PLACE_EDIT_DISABLED = 4030621;
+
+    /** Place spots are switched off (PLACE_SPOT/ENABLED) and the caller is not a beta user. */
+    public static final int PLACE_SPOT_DISABLED = 4030631;
+
+    /** In-app feedback is switched off (APP_FEEDBACK/ENABLED) and the caller is not a beta user. */
+    public static final int APP_FEEDBACK_DISABLED = 4030191;
 
     /**
      * The place cannot take this suggestion: not ACTIVE, a partner place or one with a live
@@ -455,6 +486,12 @@ public class ErrorConstant {
     /** Place edit suggestions: PLACE_EDIT/MAX_SUBMISSIONS_PER_DAY in 24 hours, or MAX_PENDING_PER_USER waiting. */
     public static final int PLACE_EDIT_RATE_LIMITED = 4290621;
 
+    /** Place spots (epic 09 S06): PLACE_SPOT/MAX_SUBMISSIONS_PER_DAY spots sent in the last 24 hours, cancelled ones included. */
+    public static final int PLACE_SPOT_DAILY_LIMIT = 4290631;
+
+    /** In-app feedback (epic 01 S06): APP_FEEDBACK/MAX_PER_DAY sent in the last 24 hours. */
+    public static final int APP_FEEDBACK_DAILY_LIMIT = 4290191;
+
     /**
      * Write the error code prefixed with 500 below
      * 500
@@ -471,5 +508,10 @@ public class ErrorConstant {
      * Retry-After; the app retries on its own.
      */
     public static final int UPLOAD_BUSY = 5030701;
+
+    /** A trip document cannot be stored or read: GOROUTE_TRIP_DOCUMENTS_KEY is not set on this server. */
+    public static final int TRIP_DOCUMENTS_STORAGE_UNAVAILABLE = 5030201;
+
+
 
 }

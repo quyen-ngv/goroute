@@ -5,12 +5,12 @@ import com.ds.goroute.entity.ImageModerationResult;
 import com.ds.goroute.repository.ModerationAuditRepository;
 import com.ds.goroute.repository.ModerationFlagRepository;
 import com.ds.goroute.service.HiddenImageService;
-import com.ds.goroute.service.NotificationService;
+import com.ds.goroute.service.moderation.ModerationNotifier;
+import com.ds.goroute.service.moderation.TakedownSnapshot;
 import com.ds.goroute.service.StorageService;
 import com.ds.goroute.type.ModeratedContentType;
 import com.ds.goroute.type.ModerationCategory;
-import com.ds.goroute.type.NotificationType;
-import com.ds.goroute.utils.ErrorMessages;
+import com.ds.goroute.type.TakedownReason;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
@@ -26,7 +26,6 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.time.LocalDateTime;
 import java.util.HashSet;
-import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
@@ -45,7 +44,7 @@ public class HiddenImageServiceImpl implements HiddenImageService {
     private final ModerationAuditRepository auditRepository;
     private final ModerationFlagRepository flagRepository;
     private final StorageService storageService;
-    private final NotificationService notificationService;
+    private final ModerationNotifier moderationNotifier;
 
     /** File names of hidden images. Replaced wholesale, never mutated in place. */
     private volatile Set<String> hiddenFileNames = Set.of();
@@ -61,10 +60,12 @@ public class HiddenImageServiceImpl implements HiddenImageService {
                 .ownerId(image.getUserId())
                 .category(category)
                 .reason("Automatic image moderation: " + category.name())
+                .reasonCode(TakedownReason.fromCategory(category))
+                .contentSnapshot(TakedownSnapshot.of(null, null, image.getUrl()))
                 .removedAt(LocalDateTime.now())
                 .build());
         add(image.getObjectKey());
-        notifyOwner(image, category);
+        moderationNotifier.contentHidden(ModeratedContentType.IMAGE, image.getId(), null);
     }
 
     @EventListener(ApplicationReadyEvent.class)
@@ -128,28 +129,6 @@ public class HiddenImageServiceImpl implements HiddenImageService {
         }
         int start = value.lastIndexOf('/', end - 1) + 1;
         return end - start < MIN_FILE_NAME_LENGTH ? null : value.substring(start, end);
-    }
-
-    private void notifyOwner(ImageModerationResult image, ModerationCategory category) {
-        if (image.getUserId() == null) {
-            return;
-        }
-        try {
-            notificationService.createNotification(
-                    image.getUserId(),
-                    null,
-                    NotificationType.ADMIN_MESSAGE,
-                    ErrorMessages.of("moderation.image.hidden"),
-                    ErrorMessages.of("moderation.category." + category.name()),
-                    Map.of("contentType", ModeratedContentType.IMAGE.name(),
-                            "contentId", image.getId().toString(),
-                            "category", category.name()),
-                    null);
-        } catch (RuntimeException exception) {
-            // The image stays hidden either way; a missing notice is a support ticket, not a leak.
-            log.warn("Could not notify {} about a hidden image: {}",
-                    image.getUserId(), exception.getMessage(), exception);
-        }
     }
 
     /**

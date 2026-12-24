@@ -16,6 +16,7 @@ import com.ds.goroute.service.expense.LedgerCalculator.CurrencyLedger;
 import com.ds.goroute.service.expense.LedgerCalculator.ExpenseLine;
 import com.ds.goroute.service.expense.LedgerCalculator.Payment;
 import com.ds.goroute.service.expense.LedgerCalculator.Transfer;
+import com.ds.goroute.type.SettlementKind;
 import com.ds.goroute.type.TripRealtimeEventType;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -23,6 +24,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -112,21 +114,38 @@ public class LedgerService {
         return book(expenses, settlements, ledgerStore.payersOf(expenses), splitsOf(expenses));
     }
 
-    private static Book book(List<Expense> expenses, List<Settlement> settlements,
-                             Map<UUID, List<PayerLine>> payers, Map<UUID, List<ExpenseSplit>> splits) {
+    static Book book(List<Expense> expenses, List<Settlement> settlements,
+                     Map<UUID, List<PayerLine>> payers, Map<UUID, List<ExpenseSplit>> splits) {
         Map<UUID, ExpenseLine> lines = new LinkedHashMap<>();
+        Set<UUID> shareIds = new HashSet<>();
         for (Expense expense : expenses) {
+            List<ExpenseSplit> shares = splits.getOrDefault(expense.getId(), List.of());
+            shares.forEach(split -> shareIds.add(split.getId()));
             lines.put(expense.getId(), ExpenseLedgerStore.ledgerLine(expense,
-                    payers.getOrDefault(expense.getId(), List.of()), splits.getOrDefault(expense.getId(), List.of())));
+                    payers.getOrDefault(expense.getId(), List.of()), shares));
         }
         List<Payment> payments = new ArrayList<>();
         for (Settlement settlement : settlements) {
-            ParticipantRef from = SettlementService.from(settlement);
-            ParticipantRef to = SettlementService.to(settlement);
-            if (from == null || to == null || settlement.getAmount() == null) continue;
-            payments.add(new Payment(from, to, settlement.getAmount(), settlement.getCurrency()));
+            if (!counts(settlement, shareIds)) continue;
+            payments.add(new Payment(SettlementService.from(settlement), SettlementService.to(settlement),
+                    settlement.getAmount(), settlement.getCurrency()));
         }
         return new Book(expenses, lines, payments, settlements);
+    }
+
+    /**
+     * Whether a live settlement moves a balance. Not when it names nobody, nor when it is a
+     * holder's own contribution to the fund they hold (money that stays in one pocket), nor when
+     * it is an old build's "mark as paid" whose share no longer exists: it stood for that share
+     * and nothing else, and counting it would leave a debt with no expense behind it.
+     */
+    static boolean counts(Settlement settlement, Set<UUID> shareIds) {
+        ParticipantRef from = SettlementService.from(settlement);
+        ParticipantRef to = SettlementService.to(settlement);
+        if (from == null || to == null || settlement.getAmount() == null) return false;
+        if (from.equals(to)) return false;
+        return settlement.getKind() != SettlementKind.SHARE_MARK || settlement.getSplitId() == null
+                || shareIds.contains(settlement.getSplitId());
     }
 
     private Map<UUID, List<ExpenseSplit>> splitsOf(List<Expense> expenses) {

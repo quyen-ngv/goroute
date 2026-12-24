@@ -66,6 +66,13 @@ public class UpdateUserCheckinRequest {
     private LocalDateTime visitedAt;
 
     /**
+     * The whole list of tagged companions after the edit. Null keeps the stored list: an app
+     * built before companions sends none on every edit. Empty removes everyone.
+     */
+    @Size(max = 20)
+    private List<UUID> companionUserIds;
+
+    /**
      * A check-in is a photo-backed visit, so editing replaces the ordered photo set as
      * one atomic operation: keep an existing URL, remove it, or add an uploaded one.
      */

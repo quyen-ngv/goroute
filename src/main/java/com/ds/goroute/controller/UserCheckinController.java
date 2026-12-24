@@ -6,11 +6,13 @@ import com.ds.goroute.dto.FeedGeoFilter;
 import com.ds.goroute.dto.FeedPlaceKind;
 import com.ds.goroute.dto.request.CreateUserCheckinRequest;
 import com.ds.goroute.dto.request.UpdateUserCheckinRequest;
+import com.ds.goroute.dto.response.CheckinCompanionResponse;
 import com.ds.goroute.dto.response.CheckinContextResponse;
 import com.ds.goroute.dto.response.CheckinVideoUploadResponse;
 import com.ds.goroute.dto.response.UserCheckinResponse;
 import com.ds.goroute.dto.response.CheckinLikeResponse;
 import com.ds.goroute.service.UserCheckinService;
+import com.ds.goroute.service.checkin.CheckinCompanionService;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.DecimalMax;
 import jakarta.validation.constraints.DecimalMin;
@@ -53,6 +55,7 @@ public class UserCheckinController extends BaseController {
     private static final int MAX_PAGE_SIZE = 50;
 
     private final UserCheckinService checkinService;
+    private final CheckinCompanionService companionService;
 
     /** What the composer should show once a place is picked, including any existing rating. */
     @GetMapping("/context")
@@ -102,6 +105,28 @@ public class UserCheckinController extends BaseController {
             @RequestParam(defaultValue = "false") boolean deleteReview,
             @CurrentUser UUID userId) {
         checkinService.delete(userId, checkinId, deleteReview);
+        return ResponseEntity.ok(ofSucceeded(null));
+    }
+
+    /**
+     * People the author may tag as "Đi cùng" (V315): the trip's accepted members first when
+     * {@code tripId} is given, then people they follow or who follow them. Blocks either way
+     * are left out. {@code query} filters by name or username.
+     */
+    @GetMapping("/companion-candidates")
+    public ResponseEntity<BaseResponse<List<CheckinCompanionResponse>>> companionCandidates(
+            @RequestParam(required = false) UUID tripId,
+            @RequestParam(required = false) @Size(max = 100) String query,
+            @CurrentUser UUID userId) {
+        return ResponseEntity.ok(ofSucceeded(companionService.candidates(userId, tripId, query)));
+    }
+
+    /** A tagged person takes themselves off someone else's check-in. Idempotent. */
+    @DeleteMapping("/{checkinId}/companions/me")
+    public ResponseEntity<BaseResponse<Void>> removeMeAsCompanion(
+            @PathVariable UUID checkinId,
+            @CurrentUser UUID userId) {
+        companionService.removeSelf(userId, checkinId);
         return ResponseEntity.ok(ofSucceeded(null));
     }
 
@@ -191,6 +216,16 @@ public class UserCheckinController extends BaseController {
             @CurrentUser(required = false) UUID viewerId) {
         return ResponseEntity.ok(ofSucceeded(checkinService.byUser(
                 viewerId, targetUserId, "posted".equalsIgnoreCase(sort), page, size)));
+    }
+
+    /** The profile's "Được gắn thẻ" tab: public check-ins other people tagged this person in. */
+    @GetMapping("/users/{userId}/tagged")
+    public ResponseEntity<BaseResponse<List<UserCheckinResponse>>> taggedUser(
+            @PathVariable("userId") UUID targetUserId,
+            @RequestParam(defaultValue = "0") @Min(0) int page,
+            @RequestParam(defaultValue = "20") @Min(1) @Max(MAX_PAGE_SIZE) int size,
+            @CurrentUser(required = false) UUID viewerId) {
+        return ResponseEntity.ok(ofSucceeded(checkinService.byTaggedUser(viewerId, targetUserId, page, size)));
     }
 
     /** For colouring the profile map: which wards the person has posted from. */

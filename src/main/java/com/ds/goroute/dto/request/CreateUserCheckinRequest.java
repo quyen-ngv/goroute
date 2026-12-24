@@ -129,6 +129,13 @@ public class CreateUserCheckinRequest {
      */
     private LocalDateTime visitedAt;
 
+    /**
+     * The people who were there with the author ("Đi cùng", V315): trip members or people the
+     * author follows / is followed by. Null or empty tags nobody.
+     */
+    @Size(max = 20)
+    private List<UUID> companionUserIds;
+
     /** Optional. A check-in without a rating is a perfectly ordinary check-in. */
     @Min(1)
     @Max(5)

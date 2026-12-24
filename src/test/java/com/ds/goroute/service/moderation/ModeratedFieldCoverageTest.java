@@ -43,6 +43,11 @@ class ModeratedFieldCoverageTest {
      */
     private static final Map<String, String> EXEMPT = Map.ofEntries(
             // Operator-only text, never shown to another user.
+            Map.entry("ApprovePlaceSpotRequest.name", "Operator names the place when approving a spot"),
+            Map.entry("ApprovePlaceSpotRequest.address", "Operator edits the address when approving a spot"),
+            // Not stored as content or not shown to anyone else.
+            Map.entry("CheckPlaceSpotRequest.name", "Search input for nearby duplicates; never stored"),
+            Map.entry("CreateAppFeedbackRequest.message", "Private feedback to the team; only operators read it"),
             Map.entry("AdminPushNotificationRequest.title", "Operator composes it; it is the moderation-side channel"),
             Map.entry("AdminSinglePushNotificationRequest.title", "Operator composes it"),
             Map.entry("AdminUserRequest.fullName", "Operator provisions the account"),
@@ -54,6 +59,7 @@ class ModeratedFieldCoverageTest {
             Map.entry("PromoteCheckinClusterRequest.note", "Operator decision note on a promotion"),
             Map.entry("RejectContributionRequest.reason", "Operator decision note"),
             Map.entry("ResolveModerationFlagRequest.note", "Operator decision note"),
+            Map.entry("DecideModerationAppealRequest.note", "Operator's final note on an appeal, read by the author only"),
             Map.entry("ReviewPlaceEditSuggestionRequest.note", "Operator note on a place edit review; never shown to a user"),
             Map.entry("GrantSubscriptionRequest.note", "Operator records why a plan was granted; never shown to a user"),
             Map.entry("GrantGuideRequest.note", "Operator records why a guide was vouched for; never shown to a user"),
@@ -68,6 +74,8 @@ class ModeratedFieldCoverageTest {
             // Reporting and preview paths: filtering these would filter the complaint.
             Map.entry("ReportContentRequest.note", "The reporter describes the violation; filtering it would silence the report"),
             Map.entry("BlockUserRequest.reason", "The blocker's own note about why; filtering it would filter the complaint"),
+            Map.entry("CreateModerationAppealRequest.message",
+                    "An author contesting a takedown, read by moderators only; filtering it would silence the appeal"),
             Map.entry("ModerationPreviewRequest.text", "This IS the filter being asked for its opinion"),
 
             // Identity-provider data, not typed in our app.

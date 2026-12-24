@@ -42,4 +42,12 @@ public interface CheckinClusterAdminService {
 
     /** Undoes a promotion, for the case where it was simply a mistake. */
     void revertPromotion(UUID operatorId, String locationKey);
+
+    /**
+     * What Promote and Merge do to the check-ins once the place is known: attaches every
+     * place-less check-in with the key, re-verifies them, turns their ratings into reviews,
+     * tells the authors and recalculates the place's score. Records no decision. Also used by
+     * place-spot approval (epic 09 S06) for the spot's source check-in and its cluster.
+     */
+    void attachLocationToPlace(String locationKey, UUID placeId);
 }

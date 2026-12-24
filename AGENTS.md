@@ -155,7 +155,12 @@ Current typed business keys (all registered in `BusinessConfigKey`, read through
 | `TRIP_MEMORY` | `FREE_TRIP_MEMORY_LIMIT` | count, 1..1000 | safe fallback 50 | private/admin |
 | `TRIP_WEATHER` | `ALERT_ENABLED` | boolean (beta users always get it); sends the evening-before `TRIP_DAY_WEATHER_ALERT` to every trip member | safe fallback false | private/admin |
 | `TRIP_WEATHER` | `ALERT_RAIN_PERCENT` | percent, 50..100; rain chance that triggers the alert without an advisory | safe fallback 80 | private/admin |
+| `TRIP` | `PAST_FROM_PHOTOS_ENABLED` | boolean (beta users always on); "past trip from photos" (E02-S01.6) | safe fallback false | members via `GET /v1/api/trips/past-from-photos/eligibility` (`enabled`) |
+| `TRIP` | `PAST_FROM_PHOTOS_MAX_DAYS` / `_MAX_STOPS` / `_PLACE_RADIUS_M` / `_MAX_GEOCODE` | days 1..366 / count 1..500 / metres 10..500 / count 0..100 | safe fallback 60 / 100 / 80 / 20 | max days and stops via eligibility; the rest private |
+| `TRIP_DOCUMENTS` | `ENABLED` | boolean (beta users always on); lets members add trip documents (E02-S09); reading, editing and deleting stay open when off | safe fallback false | private/admin |
+| `TRIP_DOCUMENTS` | `FREE_MAX_PER_TRIP` / `MAX_FILE_MB` | count, 1..500 / MB, 1..40; documents per person per trip, file size; read through `TripDocumentLimits` | safe fallback 20 / 10 | private/admin |
 | `EXPENSE` | `PAYMENT_REMINDER_COOLDOWN_MINUTES` | minutes, 1..10080 | safe fallback 1440 | private/admin |
+| `LEDGER` | `SHARED_FUND_ENABLED` | boolean (beta users always get it); trip shared fund, V314 | safe fallback false | users via `GET /trips/{id}/fund` (`enabled`) |
 | `AI_CREDIT` | `MARKUP` / `USD_PER_CREDIT` | multiplier 1..10 / USD per credit 0.00001..1 | safe fallback 1.2 / 0.001 | private/admin |
 | `AI_CREDIT` | `FREE_MONTHLY_CREDITS` | credits per month, 0..1000000 (PRO plans: `subscription_plans.ai_credits_per_refill`) | safe fallback 1000 | users via `GET /v1/api/me/ai-credits` (`planCredits`) |
 | `AI_CREDIT` | `NEGATIVE_FLOOR` | credits below zero a running task may reach, 0..1000 | safe fallback 5 | users via `/me/ai-credits` (`negativeFloor`) |
@@ -194,6 +199,7 @@ Current typed business keys (all registered in `BusinessConfigKey`, read through
 | `CHECKIN` | `VIDEO_ENABLED` | boolean (beta users always on); gates `POST /v1/api/checkins/videos` and a VIDEO item | safe fallback false | users via `GET /v1/api/checkins/context` (`videoAllowed`) |
 | `CHECKIN` | `MAX_VIDEO_SECONDS` | seconds, 5..300 | safe fallback 60 | users via check-in context (`maxVideoSeconds`) |
 | `CHECKIN` | `MUSIC_ENABLED` | boolean (beta users always on); gates adding a `musicTrackId` (V282) | safe fallback false | users via check-in context (`musicAllowed`) |
+| `CHECKIN` | `COMPANIONS_ENABLED` | boolean (beta users always on); gates adding `companionUserIds` to a check-in (V315); removing tags is always allowed | safe fallback false | users via check-in context (`companionsAllowed`) |
 | `CHECKIN` | `CAMERA_LOOKS_ENABLED` | boolean (beta users always on); lets the check-in camera offer filters and frames (V293). Never rejects a `filterKey`/`frameKey` | safe fallback false | users via check-in context (`cameraLooksAllowed`) |
 | `CHECKIN` | `LOCATION_KEY_PRECISION` | decimal places, 2..6 | safe fallback 4 | private/admin |
 | `CHECKIN` | `GALLERY_ALLOWED_FOR_FREE` | boolean | safe fallback true | public |
@@ -218,7 +224,7 @@ Current typed business keys (all registered in `BusinessConfigKey`, read through
 | `TRACKER` | `MAX_ACCURACY_HIGH_M` / `_BALANCED_M` / `_SAVER_M` | metres, 5..500 | safe fallback 30 / 60 / 150 | members via track context |
 | `TRACKER` | `DISTANCE_FILTER_HIGH_M` / `_BALANCED_M` / `_SAVER_M` | metres, 1..500 | safe fallback 10 / 25 / 100 | members via track context |
 | `TRACKER` | `MAX_SPEED_KMH` | km/h, 50..1200 | safe fallback 300 | members via track context |
-| `TRACKER` | `GAP_MINUTES` / `GAP_DISTANCE_M` | minutes 1..240 / metres 100..100000 | safe fallback 10 / 1000 | private/admin |
+| `TRACKER` | `GAP_MINUTES` / `GAP_DISTANCE_M` | minutes 1..240 / metres 100..100000; a gap needs both | safe fallback 10 / 1000 | members via track context (`gapMinutes` / `gapDistanceM`) |
 | `TRACKER` | `FLIGHT_MIN_KM` / `FLIGHT_MIN_KMH` | km 50..2000 / km/h 100..1200 | safe fallback 200 / 300 | private/admin |
 | `TRACKER` | `STATIONARY_RADIUS_M` / `STATIONARY_MINUTES` | metres 5..200 / minutes 1..30 | safe fallback 30 / 3 | members via track context |
 | `TRACKER` | `ARRIVAL_RADIUS_M` / `ARRIVAL_MINUTES` | metres 20..500 / minutes 1..60 | safe fallback 100 / 3 | members via track context |
@@ -246,6 +252,11 @@ Current typed business keys (all registered in `BusinessConfigKey`, read through
 | `PLACE_EDIT` | `MAX_PIN_MOVE_METERS` | metres a user may move a pin, 10..50000 | safe fallback 2000 | public (`PUBLIC_CONFIG`, V288) |
 | `PLACE_EDIT` | `REWARD_STARS` / `MAX_REWARDS_PER_DAY` | Stars per approved suggestion 0..100 / rewarded suggestions per user in 24 h 0..100 | safe fallback 1 / 5 | private/admin |
 | `PLACE_EDIT` | `WEBSITE_BLOCKED_HOSTS` | comma-separated hosts refused as a suggested website | safe fallback `bit.ly,tinyurl.com,t.co,goo.gl` | private/admin |
+| `PLACE_SPOT` | `ENABLED` | boolean (beta users always on); gates `POST /v1/api/place-spots` (`PLACE_SPOT_DISABLED` 4030631) | safe fallback false | users via `POST /v1/api/place-spots/check` (`enabled`) |
+| `PLACE_SPOT` | `MAX_SUBMISSIONS_PER_DAY` | place spots (not on Google Maps) per user in the last 24 h, cancelled ones included, 1..10000 | safe fallback 200 | private/admin; users see `remainingToday` from `POST /v1/api/place-spots/check` |
+| `APP_FEEDBACK` | `ENABLED` / `PROMPT_ENABLED` | booleans (beta users always on); in-app feedback form (`APP_FEEDBACK_DISABLED` 4030191) / automatic rating prompt (V319) | safe fallback false | users via `GET /v1/api/app-feedback/settings` |
+| `APP_FEEDBACK` | `PROMPT_MIN_INSTALL_DAYS` / `PROMPT_COOLDOWN_DAYS` / `PROMPT_MAX_DISMISSALS` / `PROMPT_CHECKIN_MILESTONE` | prompt rules 0..365 / 1..3650 / 1..10 / 1..1000 | safe fallback 3 / 120 / 2 / 5 | users via `GET /v1/api/app-feedback/settings` |
+| `APP_FEEDBACK` | `MAX_PER_DAY` | feedback per user in the last 24 h, 1..100 (`APP_FEEDBACK_DAILY_LIMIT` 4290191) | safe fallback 10 | private/admin |
 | `ASSISTANT` | `ENABLED` | boolean (beta users always on); gates asking Pengoo | safe fallback false | users via `GET /v1/api/assistant/me` (`available`) |
 | `TRIP_OPTIMIZER` | `ENABLED` | boolean (beta users always on); Pengoo's `optimize_trip` tool and `OPTIMIZE_PLAN` card (V306) | safe fallback false | users via `GET /v1/api/assistant/me` (`optimizerAvailable`) |
 | `ASSISTANT` | `LOG_PAYLOADS` | boolean; prompts/answers kept in `ai_api_calls` (beta only) | safe fallback true | private/admin |

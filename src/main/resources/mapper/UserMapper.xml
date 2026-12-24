@@ -124,17 +124,6 @@
         SELECT EXISTS (SELECT 1 FROM users WHERE username = #{username})
     </select>
 
-    <!-- A story highlight cover must be one of the owner's own check-in photos. -->
-    <select id="ownsCheckinPhoto" resultType="boolean">
-        SELECT EXISTS (
-            SELECT 1
-            FROM user_checkin_photos p
-            JOIN user_checkins c ON c.id = p.checkin_id
-            WHERE c.user_id = #{userId,javaType=java.util.UUID,jdbcType=OTHER}
-              AND p.url = #{url}
-        )
-    </select>
-
     <select id="selectAll" resultMap="UserResultMap">
         SELECT * FROM users ORDER BY created_at DESC
     </select>

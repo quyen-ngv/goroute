@@ -63,6 +63,13 @@ public interface ModerationFlagMapper {
     ContentTakedown findActiveTakedown(@Param("contentType") String contentType,
                                        @Param("contentId") UUID contentId);
 
+    ContentTakedown findTakedownById(@Param("id") UUID id);
+
+    ContentTakedown findTakedown(@Param("contentType") String contentType,
+                                 @Param("contentId") UUID contentId);
+
+    List<ContentTakedown> findTakedownsByIds(@Param("ids") List<UUID> ids);
+
     List<UUID> findActiveTakedownIds(@Param("contentType") String contentType,
                                      @Param("contentIds") List<UUID> contentIds);
 

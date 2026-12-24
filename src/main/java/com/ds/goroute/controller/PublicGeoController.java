@@ -3,11 +3,16 @@ package com.ds.goroute.controller;
 import com.ds.goroute.dto.BaseResponse;
 import com.ds.goroute.dto.response.GeoDatasetResponse;
 import com.ds.goroute.dto.response.GeoProvinceResponse;
+import com.ds.goroute.dto.response.GeoSearchResultResponse;
 import com.ds.goroute.dto.response.GeoWardResponse;
 import com.ds.goroute.service.GeoService;
+import com.ds.goroute.service.geo.GeoNameSearch;
 import jakarta.validation.constraints.DecimalMax;
 import jakarta.validation.constraints.DecimalMin;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.Pattern;
+import jakarta.validation.constraints.Size;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.CacheControl;
 import org.springframework.http.MediaType;
@@ -39,6 +44,7 @@ public class PublicGeoController extends BaseController {
     private static final String CODE_PATTERN = "^[0-9]{2,5}$";
 
     private final GeoService geoService;
+    private final GeoNameSearch geoNameSearch;
 
     @GetMapping("/dataset")
     public ResponseEntity<BaseResponse<GeoDatasetResponse>> dataset() {
@@ -79,6 +85,18 @@ public class PublicGeoController extends BaseController {
         return geoService.resolveWard(latitude, longitude)
                 .map(ward -> ResponseEntity.ok(ofSucceeded(GeoWardResponse.from(ward))))
                 .orElseGet(() -> ResponseEntity.notFound().build());
+    }
+
+    /**
+     * Provinces and wards by name for the map-pin picker (epic 09 S06): accent-insensitive,
+     * with or without the "Phường/Xã/Tỉnh/Thành phố" prefix; empty below two characters.
+     * Answered from memory, never from a map provider.
+     */
+    @GetMapping("/search")
+    public ResponseEntity<BaseResponse<List<GeoSearchResultResponse>>> search(
+            @RequestParam @Size(max = 100) String q,
+            @RequestParam(defaultValue = "8") @Min(1) @Max(GeoNameSearch.MAX_LIMIT) int limit) {
+        return ResponseEntity.ok(ofSucceeded(geoNameSearch.search(q, limit)));
     }
 
     /** Raw FeatureCollection, not the BaseResponse envelope: Mapbox consumes it as-is. */

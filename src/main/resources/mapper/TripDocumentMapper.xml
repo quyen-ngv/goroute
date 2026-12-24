@@ -1,0 +1,109 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd" >
+<mapper namespace="com.ds.goroute.mapper.TripDocumentMapper">
+
+    <resultMap id="DocumentResultMap" type="com.ds.goroute.entity.TripDocument">
+        <id column="id" property="id" javaType="java.util.UUID" jdbcType="OTHER"/>
+        <result column="trip_id" property="tripId" javaType="java.util.UUID" jdbcType="OTHER"/>
+        <result column="owner_id" property="ownerId" javaType="java.util.UUID" jdbcType="OTHER"/>
+        <result column="type" property="type" jdbcType="VARCHAR"/>
+        <result column="title" property="title" jdbcType="VARCHAR"/>
+        <result column="note" property="note" jdbcType="VARCHAR"/>
+        <result column="document_date" property="documentDate" jdbcType="DATE"/>
+        <result column="document_time" property="documentTime" jdbcType="TIME"/>
+        <result column="activity_id" property="activityId" javaType="java.util.UUID" jdbcType="OTHER"/>
+        <result column="day_number" property="dayNumber" jdbcType="INTEGER"/>
+        <result column="visibility" property="visibility" jdbcType="VARCHAR"/>
+        <result column="is_code" property="code" jdbcType="BOOLEAN"/>
+        <result column="object_key" property="objectKey" jdbcType="VARCHAR"/>
+        <result column="content_type" property="contentType" jdbcType="VARCHAR"/>
+        <result column="file_name" property="fileName" jdbcType="VARCHAR"/>
+        <result column="size_bytes" property="sizeBytes" jdbcType="BIGINT"/>
+        <result column="created_at" property="createdAt" jdbcType="TIMESTAMP"/>
+        <result column="updated_at" property="updatedAt" jdbcType="TIMESTAMP"/>
+    </resultMap>
+
+    <!-- activity_id reads as null once that activity is gone (deleted alone, with its day, or moved away). -->
+    <sql id="DocumentColumns">
+        d.id, d.trip_id, d.owner_id, d.type, d.title, d.note, d.document_date, d.document_time,
+        CASE WHEN EXISTS (SELECT 1 FROM activities a WHERE a.id = d.activity_id AND a.trip_id = d.trip_id)
+             THEN d.activity_id END AS activity_id,
+        d.day_number, d.visibility, d.is_code, d.object_key, d.content_type, d.file_name, d.size_bytes,
+        d.created_at, d.updated_at
+    </sql>
+
+    <select id="selectByTripId" resultMap="DocumentResultMap">
+        SELECT <include refid="DocumentColumns"/>
+        FROM trip_wallet_documents d
+        WHERE d.trip_id = #{tripId,javaType=java.util.UUID,jdbcType=OTHER}
+        ORDER BY d.document_date NULLS LAST, d.document_time NULLS LAST, d.created_at, d.id
+        LIMIT #{limit}
+    </select>
+
+    <select id="selectById" resultMap="DocumentResultMap">
+        SELECT <include refid="DocumentColumns"/>
+        FROM trip_wallet_documents d
+        WHERE d.id = #{id,javaType=java.util.UUID,jdbcType=OTHER}
+          AND d.trip_id = #{tripId,javaType=java.util.UUID,jdbcType=OTHER}
+    </select>
+
+    <select id="countByTripAndOwner" resultType="int">
+        SELECT COUNT(*) FROM trip_wallet_documents
+        WHERE trip_id = #{tripId,javaType=java.util.UUID,jdbcType=OTHER}
+          AND owner_id = #{ownerId,javaType=java.util.UUID,jdbcType=OTHER}
+    </select>
+
+    <select id="selectByOwnerId" resultMap="DocumentResultMap">
+        SELECT <include refid="DocumentColumns"/>
+        FROM trip_wallet_documents d
+        WHERE d.owner_id = #{ownerId,javaType=java.util.UUID,jdbcType=OTHER}
+    </select>
+
+    <select id="selectObjectKeysByTripId" resultType="string">
+        SELECT object_key FROM trip_wallet_documents
+        WHERE trip_id = #{tripId,javaType=java.util.UUID,jdbcType=OTHER}
+    </select>
+
+    <insert id="insert" parameterType="com.ds.goroute.entity.TripDocument">
+        INSERT INTO trip_wallet_documents (id, trip_id, owner_id, type, title, note, document_date, document_time,
+                                    activity_id, day_number, visibility, is_code, object_key, content_type,
+                                    file_name, size_bytes, created_at, updated_at)
+        VALUES (#{id,javaType=java.util.UUID,jdbcType=OTHER}, #{tripId,javaType=java.util.UUID,jdbcType=OTHER},
+                #{ownerId,javaType=java.util.UUID,jdbcType=OTHER}, #{type}, #{title}, #{note},
+                #{documentDate,jdbcType=DATE}, #{documentTime,jdbcType=TIME},
+                #{activityId,javaType=java.util.UUID,jdbcType=OTHER}, #{dayNumber,jdbcType=INTEGER},
+                #{visibility}, #{code}, #{objectKey}, #{contentType}, #{fileName}, #{sizeBytes},
+                NOW(), NOW())
+    </insert>
+
+    <!-- Every editable column is written, nulls included: the service sends the full new state. -->
+    <update id="updateDetails" parameterType="com.ds.goroute.entity.TripDocument">
+        UPDATE trip_wallet_documents
+        SET type = #{type},
+            title = #{title},
+            note = #{note},
+            document_date = #{documentDate,jdbcType=DATE},
+            document_time = #{documentTime,jdbcType=TIME},
+            activity_id = #{activityId,javaType=java.util.UUID,jdbcType=OTHER},
+            day_number = #{dayNumber,jdbcType=INTEGER},
+            visibility = #{visibility},
+            is_code = #{code},
+            updated_at = NOW()
+        WHERE id = #{id,javaType=java.util.UUID,jdbcType=OTHER}
+          AND trip_id = #{tripId,javaType=java.util.UUID,jdbcType=OTHER}
+    </update>
+
+    <delete id="deleteById">
+        DELETE FROM trip_wallet_documents
+        WHERE id = #{id,javaType=java.util.UUID,jdbcType=OTHER}
+          AND trip_id = #{tripId,javaType=java.util.UUID,jdbcType=OTHER}
+    </delete>
+
+    <delete id="deleteByTripId">
+        DELETE FROM trip_wallet_documents WHERE trip_id = #{tripId,javaType=java.util.UUID,jdbcType=OTHER}
+    </delete>
+
+    <delete id="deleteByOwnerId">
+        DELETE FROM trip_wallet_documents WHERE owner_id = #{ownerId,javaType=java.util.UUID,jdbcType=OTHER}
+    </delete>
+</mapper>

@@ -57,6 +57,9 @@ class UserCheckinServiceImplDeleteTest {
 
     @Mock private com.ds.goroute.repository.ContentCommentRepository contentComments;
 
+    @Mock private com.ds.goroute.service.checkin.CheckinCompanionService companionService;
+
+
     @InjectMocks private UserCheckinServiceImpl service;
 
     @Test

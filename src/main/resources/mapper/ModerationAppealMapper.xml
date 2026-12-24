@@ -1,0 +1,67 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd" >
+<mapper namespace="com.ds.goroute.mapper.ModerationAppealMapper">
+
+    <resultMap id="appealMap" type="com.ds.goroute.entity.ModerationAppeal">
+        <id property="id" column="id"/>
+        <result property="takedownId" column="takedown_id"/>
+        <result property="contentType" column="content_type"/>
+        <result property="contentId" column="content_id"/>
+        <result property="userId" column="user_id"/>
+        <result property="message" column="message"/>
+        <result property="status" column="status"/>
+        <result property="decisionNote" column="decision_note"/>
+        <result property="reviewedBy" column="reviewed_by"/>
+        <result property="reviewedAt" column="reviewed_at"/>
+        <result property="createdAt" column="created_at"/>
+        <result property="updatedAt" column="updated_at"/>
+    </resultMap>
+
+    <sql id="appealColumns">
+        id, takedown_id, content_type, content_id, user_id, message, status, decision_note,
+        reviewed_by, reviewed_at, created_at, updated_at
+    </sql>
+
+    <!-- The unique key on takedown_id is the "one appeal per item" rule; a second one inserts nothing. -->
+    <insert id="insert" parameterType="com.ds.goroute.entity.ModerationAppeal">
+        INSERT INTO moderation_appeals
+            (id, takedown_id, content_type, content_id, user_id, message, status, created_at, updated_at)
+        VALUES
+            (#{id}, #{takedownId}, #{contentType}, #{contentId}, #{userId}, #{message}, #{status},
+             #{createdAt}, #{updatedAt})
+        ON CONFLICT (takedown_id) DO NOTHING
+    </insert>
+
+    <select id="findById" resultMap="appealMap">
+        SELECT <include refid="appealColumns"/> FROM moderation_appeals WHERE id = #{id}
+    </select>
+
+    <select id="findByTakedownId" resultMap="appealMap">
+        SELECT <include refid="appealColumns"/> FROM moderation_appeals WHERE takedown_id = #{takedownId}
+    </select>
+
+    <!-- Oldest first: an appeal is a person waiting for an answer. -->
+    <select id="findQueue" resultMap="appealMap">
+        SELECT <include refid="appealColumns"/> FROM moderation_appeals
+        <where>
+            <if test="status != null">status = #{status}</if>
+        </where>
+        ORDER BY created_at ASC, id
+        LIMIT #{limit} OFFSET #{offset}
+    </select>
+
+    <select id="countQueue" resultType="long">
+        SELECT COUNT(*) FROM moderation_appeals
+        <where>
+            <if test="status != null">status = #{status}</if>
+        </where>
+    </select>
+
+    <!-- Only a PENDING appeal is decided: two operators deciding at once cannot both win. -->
+    <update id="decide">
+        UPDATE moderation_appeals
+        SET status = #{status}, decision_note = #{decisionNote}, reviewed_by = #{reviewedBy},
+            reviewed_at = NOW(), updated_at = NOW()
+        WHERE id = #{id} AND status = 'PENDING'
+    </update>
+</mapper>

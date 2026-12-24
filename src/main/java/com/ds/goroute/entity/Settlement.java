@@ -1,5 +1,6 @@
 package com.ds.goroute.entity;
 
+import com.ds.goroute.type.SettlementKind;
 import com.ds.goroute.type.SettlementMethod;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -35,6 +36,12 @@ public class Settlement {
     private String originalCurrency;
     /** The share an old app build marked as paid, when this settlement stands for it. */
     private UUID splitId;
+    /** Why the money moved (V314); PAYMENT when absent. */
+    private SettlementKind kind;
+    /** The trip fund a FUND_* settlement belongs to. */
+    private UUID fundId;
+    /** Last PUT /settlements/{id}; null when never edited. */
+    private LocalDateTime editedAt;
     private UUID createdBy;
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;

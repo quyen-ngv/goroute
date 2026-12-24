@@ -19,6 +19,7 @@ import com.ds.goroute.repository.ExpenseSplitRepository;
 import com.ds.goroute.repository.MediaAssetRepository;
 import com.ds.goroute.repository.SettlementRepository;
 import com.ds.goroute.repository.TripMemberRepository;
+import com.ds.goroute.repository.TripFundRepository;
 import com.ds.goroute.repository.TripRepository;
 import com.ds.goroute.repository.UserRepository;
 import com.ds.goroute.service.ExchangeRateService;
@@ -71,6 +72,7 @@ class ExpenseServiceImplLedgerTest {
     private final ExpensePayerRepository payers = mock(ExpensePayerRepository.class);
     private final SettlementRepository settlements = mock(SettlementRepository.class);
     private final TripRealtimePublisher realtime = mock(TripRealtimePublisher.class);
+    private final TripFundRepository funds = mock(TripFundRepository.class);
     private ExpenseServiceImpl service;
 
     private final UUID tripId = UUID.randomUUID();
@@ -86,7 +88,7 @@ class ExpenseServiceImplLedgerTest {
         service = new ExpenseServiceImpl(expenses, splits, mock(ActivityRepository.class), accessGuard, trips,
                 members, users, mock(NotificationHelper.class), rates, mock(ImageStorageCleanupService.class),
                 mock(MediaAssetRepository.class), realtime, new ExpenseLedgerStore(splits, payers, settlements),
-                participants, mock(PlatformTransactionManager.class));
+                participants, mock(PlatformTransactionManager.class), funds);
         when(accessGuard.requireEditAccess(tripId, owner)).thenReturn(trip);
         when(accessGuard.requireAccess(tripId, owner)).thenReturn(trip);
         when(accessGuard.requireAccess(tripId, member)).thenReturn(trip);

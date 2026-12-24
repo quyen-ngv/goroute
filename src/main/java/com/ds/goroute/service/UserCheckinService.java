@@ -135,6 +135,12 @@ public interface UserCheckinService {
     /** {@code byPosted}: newest posted first (the profile overview) instead of newest visit first. */
     List<UserCheckinResponse> byUser(UUID viewerId, UUID userId, boolean byPosted, int page, int size);
 
+    /**
+     * Public check-ins other people tagged {@code userId} in ("Được gắn thẻ", V315), newest first.
+     * Authors blocked by or blocking {@code userId} or the viewer are left out.
+     */
+    List<UserCheckinResponse> byTaggedUser(UUID viewerId, UUID userId, int page, int size);
+
     /** {@code viewerId} (null for guests) only decides {@code hasSaved}. */
     List<UserCheckinResponse> byPlace(UUID viewerId, UUID placeId, int page, int size);
 

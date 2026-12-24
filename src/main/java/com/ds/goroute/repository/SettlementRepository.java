@@ -75,6 +75,16 @@ public class SettlementRepository {
         mapper.softDeleteSelfSettlements(userId);
     }
 
+    /** The "paid" marks of a share that was merged into another follow it there. */
+    public void relinkSplit(UUID fromSplitId, UUID toSplitId) {
+        mapper.relinkSplit(fromSplitId, toSplitId);
+    }
+
+    /** Live contributions, refunds and handovers of one fund. */
+    public List<Settlement> findActiveByFundId(UUID fundId) {
+        return mapper.selectActiveByFundId(fundId);
+    }
+
     private static List<List<UUID>> chunks(Collection<UUID> ids) {
         return Lists.partition(ids.stream().filter(Objects::nonNull).distinct().toList(), 500);
     }

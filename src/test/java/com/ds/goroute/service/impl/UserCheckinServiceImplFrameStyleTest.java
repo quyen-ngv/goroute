@@ -70,6 +70,9 @@ class UserCheckinServiceImplFrameStyleTest {
 
     @Mock private com.ds.goroute.service.UserGuideService userGuides;
 
+    @Mock private com.ds.goroute.service.checkin.CheckinCompanionService companionService;
+
+
     @InjectMocks private UserCheckinServiceImpl service;
 
     /** The frame the author picks is stored with the visit and comes back on it. */

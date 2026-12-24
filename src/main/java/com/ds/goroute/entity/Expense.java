@@ -35,6 +35,8 @@ public class Expense {
     private LocalDateTime expenseDate;
     /** Null on rows written before V268 or by an old app build. */
     private SplitMethod splitMethod;
+    /** Paid from the trip fund (V314): its payer row is the fund's holder at the time. */
+    private UUID fundId;
     private UUID createdBy;
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;

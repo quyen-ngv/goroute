@@ -34,6 +34,14 @@ public interface ModerationFlagRepository {
 
     Optional<ContentTakedown> findActiveTakedown(String contentType, UUID contentId);
 
+    /** Restored or not. */
+    Optional<ContentTakedown> findTakedownById(UUID id);
+
+    /** Restored or not; at most one row per content (unique key). */
+    Optional<ContentTakedown> findTakedown(String contentType, UUID contentId);
+
+    List<ContentTakedown> findTakedownsByIds(List<UUID> ids);
+
     List<UUID> findActiveTakedownIds(String contentType, List<UUID> contentIds);
 
     int restoreTakedown(String contentType, UUID contentId, UUID restoredBy);

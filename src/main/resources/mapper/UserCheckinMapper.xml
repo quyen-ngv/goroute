@@ -458,6 +458,32 @@
         </if>
     </select>
 
+    <!-- "Được gắn thẻ" on a profile (V315): served by idx_ucc_user_created, then the check-in
+         by its primary key. The companion row only filters; nothing is read from it. -->
+    <select id="findTaggedForUser" resultMap="checkinMap">
+        SELECT <include refid="columns"/> FROM user_checkins
+        WHERE user_checkins.id IN (
+                SELECT tag.checkin_id FROM user_checkin_companions tag
+                WHERE tag.user_id = #{userId})
+          AND visibility = 'PUBLIC' AND is_removed = FALSE
+          AND NOT EXISTS (
+              SELECT 1 FROM content_takedowns t
+              WHERE t.content_type = 'CHECKIN' AND t.content_id = user_checkins.id
+                AND t.restored_at IS NULL)
+          AND NOT EXISTS (
+              SELECT 1 FROM user_blocks b
+              WHERE (b.blocker_id = #{userId} AND b.blocked_id = user_checkins.user_id)
+                 OR (b.blocker_id = user_checkins.user_id AND b.blocked_id = #{userId}))
+          <if test="viewerId != null">
+              AND NOT EXISTS (
+                  SELECT 1 FROM user_blocks b
+                  WHERE (b.blocker_id = #{viewerId} AND b.blocked_id = user_checkins.user_id)
+                     OR (b.blocker_id = user_checkins.user_id AND b.blocked_id = #{viewerId}))
+          </if>
+        ORDER BY created_at DESC, id DESC
+        LIMIT #{limit} OFFSET #{offset}
+    </select>
+
     <select id="findByPlace" resultMap="checkinMap">
         SELECT <include refid="columns"/> FROM user_checkins
         WHERE place_id = #{placeId} AND visibility = 'PUBLIC' AND is_removed = FALSE

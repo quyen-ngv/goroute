@@ -15,7 +15,10 @@ import com.ds.goroute.service.NotificationService;
 import com.ds.goroute.service.TripAdminService;
 import com.ds.goroute.service.TripRealtimePublisher;
 import com.ds.goroute.service.trip.PublicTripRankingCache;
+import com.ds.goroute.service.moderation.ModerationNotifier;
+import com.ds.goroute.service.moderation.TakedownSnapshot;
 import com.ds.goroute.type.ModeratedContentType;
+import com.ds.goroute.type.TakedownReason;
 import com.ds.goroute.type.NotificationType;
 import com.ds.goroute.type.TripRealtimeEventType;
 import com.ds.goroute.type.TripVisibility;
@@ -44,6 +47,7 @@ public class TripAdminServiceImpl implements TripAdminService {
     private final UserRepository userRepository;
     private final ModerationFlagRepository flagRepository;
     private final NotificationService notificationService;
+    private final ModerationNotifier moderationNotifier;
     private final PublicTripRankingCache publicTripRankingCache;
     private final TripRealtimePublisher tripRealtimePublisher;
 
@@ -80,12 +84,15 @@ public class TripAdminServiceImpl implements TripAdminService {
                 .ownerId(trip.getOwnerId())
                 .category(request.getCategory())
                 .reason(request.getReason())
+                .reasonCode(TakedownReason.resolve(request.getReasonCode(), request.getCategory()))
+                .authorNote(request.getReason())
+                .contentSnapshot(TakedownSnapshot.of(trip.getName(), trip.getDescription(), trip.getCoverImageUrl()))
                 .removedBy(adminId)
                 .removedAt(LocalDateTime.now())
                 .build());
         // The cached ranking is re-checked against takedowns when read; dropping it keeps pages full.
         publicTripRankingCache.invalidateAllAfterCommit();
-        notifyOwner(trip, adminId, ErrorMessages.of(ErrorConstant.CONTENT_TAKEN_DOWN), request.getReason());
+        moderationNotifier.contentHidden(ModeratedContentType.TRIP, tripId, adminId);
     }
 
     @Override
@@ -110,6 +117,7 @@ public class TripAdminServiceImpl implements TripAdminService {
         tripRealtimePublisher.publishAfterCommit(TripRealtimeEventType.TRIP_UPDATED, tripId, tripId, adminId,
                 Map.of("fields", List.of("visibility")));
         log.info("Trip {} set to private by admin {}", tripId, adminId);
+        // Not a takedown: the owner can share the trip again, so there is nothing to appeal.
         notifyOwner(trip, adminId, ErrorMessages.of(UNPUBLISHED_TITLE_KEY), request.getReason());
     }
 
@@ -138,8 +146,11 @@ public class TripAdminServiceImpl implements TripAdminService {
                     NotificationType.ADMIN_MESSAGE,
                     title,
                     reason,
+                    // ADMIN_MESSAGE is rendered from the data's title/body, in the app and in the push.
                     Map.of("contentType", ModeratedContentType.TRIP.name(),
-                            "contentId", trip.getId().toString()),
+                            "contentId", trip.getId().toString(),
+                            "title", title,
+                            "body", reason),
                     adminId);
         } catch (RuntimeException exception) {
             log.warn("Could not notify {} about a trip moderation action: {}",

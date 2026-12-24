@@ -133,8 +133,7 @@ public class UserServiceImpl implements UserService {
             user.setSocialLinks(toSocialLinksJson(cleanSocialLinks(request.getSocialLinks())));
         }
         if (request.getStoryHighlights() != null) {
-            user.setStoryHighlights(JsonUtils.toJson(
-                    cleanStoryHighlights(userId, request.getStoryHighlights())));
+            user.setStoryHighlights(JsonUtils.toJson(cleanStoryHighlights(request.getStoryHighlights())));
         }
         if (Boolean.TRUE.equals(request.getCompleteOnboarding())) {
             user.setOnboardingCompleted(true);
@@ -529,12 +528,10 @@ public class UserServiceImpl implements UserService {
     }
 
     /**
-     * Keeps well-formed keys only, trims names to the circle's caption length, and refuses a
-     * cover that is not one of the owner's own check-in photos: the cover is shown to
-     * everyone, so it must not be any image on the internet.
+     * Keeps well-formed keys only and trims names to the circle's caption length. The cover is
+     * stored as sent: the app shows one only while it is a photo of a check-in the viewer sees.
      */
-    private Map<String, ProfileStoryHighlight> cleanStoryHighlights(
-            UUID userId, Map<String, ProfileStoryHighlight> input) {
+    private Map<String, ProfileStoryHighlight> cleanStoryHighlights(Map<String, ProfileStoryHighlight> input) {
         if (input.size() > STORY_HIGHLIGHT_MAX_ENTRIES) {
             throw new BusinessException(ErrorConstant.INVALID_PARAMETERS, "Too many story highlights");
         }
@@ -551,10 +548,6 @@ public class UserServiceImpl implements UserService {
                 name = name.substring(0, STORY_HIGHLIGHT_NAME_MAX_LENGTH);
             }
             String coverUrl = blankToNull(value.getCoverUrl());
-            if (coverUrl != null && !userRepository.ownsCheckinPhoto(userId, coverUrl)) {
-                throw new BusinessException(ErrorConstant.INVALID_PARAMETERS,
-                        "Story highlight cover must be one of your check-in photos");
-            }
             if (name != null || coverUrl != null) {
                 cleaned.put(key, new ProfileStoryHighlight(name, coverUrl));
             }

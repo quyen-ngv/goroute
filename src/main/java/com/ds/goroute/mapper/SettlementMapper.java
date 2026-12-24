@@ -38,4 +38,8 @@ public interface SettlementMapper {
     int moveGuestToToUser(@Param("guestMemberId") UUID guestMemberId, @Param("userId") UUID userId);
 
     int softDeleteSelfSettlements(@Param("userId") UUID userId);
+
+    int relinkSplit(@Param("fromSplitId") UUID fromSplitId, @Param("toSplitId") UUID toSplitId);
+
+    List<Settlement> selectActiveByFundId(@Param("fundId") UUID fundId);
 }

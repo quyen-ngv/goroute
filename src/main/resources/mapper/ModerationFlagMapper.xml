@@ -41,6 +41,10 @@
         <result property="ownerId" column="owner_id"/>
         <result property="category" column="category"/>
         <result property="reason" column="reason"/>
+        <result property="reasonCode" column="reason_code"/>
+        <result property="authorNote" column="author_note"/>
+        <result property="contentSnapshot" column="content_snapshot"/>
+        <result property="contentDeleted" column="is_content_deleted"/>
         <result property="removedBy" column="removed_by"/>
         <result property="removedAt" column="removed_at"/>
         <result property="restoredBy" column="restored_by"/>
@@ -142,22 +146,53 @@
 
     <insert id="insertTakedown" parameterType="com.ds.goroute.entity.ContentTakedown">
         INSERT INTO content_takedowns
-            (id, content_type, content_id, owner_id, category, reason, removed_by, removed_at)
+            (id, content_type, content_id, owner_id, category, reason, reason_code, author_note,
+             content_snapshot, is_content_deleted, removed_by, removed_at)
         VALUES
-            (#{id}, #{contentType}, #{contentId}, #{ownerId}, #{category}, #{reason},
+            (#{id}, #{contentType}, #{contentId}, #{ownerId}, #{category}, #{reason}, #{reasonCode},
+             #{authorNote}, CAST(#{contentSnapshot} AS JSONB), COALESCE(#{contentDeleted}, FALSE),
              #{removedBy}, #{removedAt})
         ON CONFLICT (content_type, content_id) DO UPDATE
         SET reason = EXCLUDED.reason,
             category = EXCLUDED.category,
+            reason_code = EXCLUDED.reason_code,
+            author_note = EXCLUDED.author_note,
+            -- A second takedown of a deleted check-in must not forget what it showed.
+            content_snapshot = COALESCE(EXCLUDED.content_snapshot, content_takedowns.content_snapshot),
+            is_content_deleted = content_takedowns.is_content_deleted OR EXCLUDED.is_content_deleted,
             removed_by = EXCLUDED.removed_by,
             removed_at = EXCLUDED.removed_at,
             restored_by = NULL,
             restored_at = NULL
     </insert>
 
+    <sql id="takedownColumns">
+        id, content_type, content_id, owner_id, category, reason, reason_code, author_note,
+        content_snapshot::text AS content_snapshot, is_content_deleted, removed_by, removed_at,
+        restored_by, restored_at
+    </sql>
+
     <select id="findActiveTakedown" resultMap="takedownMap">
-        SELECT * FROM content_takedowns
+        SELECT <include refid="takedownColumns"/> FROM content_takedowns
         WHERE content_type = #{contentType} AND content_id = #{contentId} AND restored_at IS NULL
+    </select>
+
+    <!-- Restored or not: the author's screen and the appeal queue read past a restore. -->
+    <select id="findTakedownById" resultMap="takedownMap">
+        SELECT <include refid="takedownColumns"/> FROM content_takedowns WHERE id = #{id}
+    </select>
+
+    <select id="findTakedown" resultMap="takedownMap">
+        SELECT <include refid="takedownColumns"/> FROM content_takedowns
+        WHERE content_type = #{contentType} AND content_id = #{contentId}
+    </select>
+
+    <select id="findTakedownsByIds" resultMap="takedownMap">
+        SELECT <include refid="takedownColumns"/> FROM content_takedowns
+        WHERE id IN
+        <foreach item="id" collection="ids" open="(" separator="," close=")">
+            #{id}
+        </foreach>
     </select>
 
     <select id="findActiveTakedownIds" resultType="java.util.UUID">

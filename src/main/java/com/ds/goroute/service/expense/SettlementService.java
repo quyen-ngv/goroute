@@ -12,12 +12,14 @@ import com.ds.goroute.entity.Trip;
 import com.ds.goroute.exception.BusinessException;
 import com.ds.goroute.repository.ExpenseSplitRepository;
 import com.ds.goroute.repository.SettlementRepository;
+import com.ds.goroute.repository.TripFundRepository;
 import com.ds.goroute.repository.TripRepository;
 import com.ds.goroute.service.TripAccessGuard;
 import com.ds.goroute.service.TripRealtimePublisher;
 import com.ds.goroute.service.expense.ExpenseParticipants.TripRoster;
 import com.ds.goroute.service.notification.NotificationHelper;
 import com.ds.goroute.type.NotificationType;
+import com.ds.goroute.type.SettlementKind;
 import com.ds.goroute.type.SettlementMethod;
 import com.ds.goroute.type.TripRealtimeEventType;
 import lombok.RequiredArgsConstructor;
@@ -61,6 +63,7 @@ public class SettlementService {
     private final ExpenseParticipants participants;
     private final NotificationHelper notificationHelper;
     private final TripRealtimePublisher tripRealtimePublisher;
+    private final TripFundRepository tripFundRepository;
 
     @Transactional
     public SettlementResponse create(SettlementRequest request, UUID userId) {
@@ -86,6 +89,9 @@ public class SettlementService {
     public SettlementResponse update(UUID settlementId, SettlementRequest request, UUID userId) {
         Settlement settlement = requireManageable(settlementId, userId);
         if (settlement.getDeletedAt() != null) throw notFound();
+        if (kindOf(settlement).isFund()) {
+            throw invalid("A fund contribution or refund cannot be edited; delete it and record it again");
+        }
         if (request.getTripId() != null && !request.getTripId().equals(settlement.getTripId())) {
             throw invalid("A settlement cannot move to another trip");
         }
@@ -122,14 +128,16 @@ public class SettlementService {
     public SettlementResponse restore(UUID settlementId, UUID userId) {
         Settlement settlement = requireManageable(settlementId, userId);
         if (settlement.getDeletedAt() != null) {
+            ExpenseSplit split = settlement.getSplitId() == null ? null
+                    : expenseSplitRepository.findById(settlement.getSplitId());
+            if (!restorable(settlement, split)) {
+                throw invalid("This payment stood for a share that changed or no longer exists");
+            }
             settlementRepository.restore(settlementId);
-            if (settlement.getSplitId() != null) {
-                ExpenseSplit split = expenseSplitRepository.findById(settlement.getSplitId());
-                if (split != null && settlementRepository.findActiveBySplitIds(List.of(split.getId())).size() == 1) {
-                    split.setIsSettled(true);
-                    split.setSettledAt(LocalDateTime.now());
-                    expenseSplitRepository.update(split);
-                }
+            if (split != null) {
+                split.setIsSettled(true);
+                split.setSettledAt(LocalDateTime.now());
+                expenseSplitRepository.update(split);
             }
             publish(settlement, userId);
         }
@@ -148,7 +156,7 @@ public class SettlementService {
         rows.forEach(row -> refs.addAll(refsOf(row)));
         Map<ParticipantRef, WalletPersonResponse> people = participants.describe(refs);
         return SettlementPageResponse.builder()
-                .items(rows.stream().map(row -> toResponse(row, people)).toList())
+                .items(rows.stream().map(row -> withRestorable(toResponse(row, people), row)).toList())
                 .page(pageNumber)
                 .size(pageSize)
                 .total(settlementRepository.countTrip(tripId, includeDeleted))
@@ -156,6 +164,38 @@ public class SettlementService {
     }
 
     private record Parties(ParticipantRef from, ParticipantRef to) {
+    }
+
+    /**
+     * Whether a deleted settlement may come back. An old build's "mark as paid" (SHARE_MARK)
+     * stands for exactly one share: it may only while that share still exists, still has the
+     * amount it was marked for, and is not marked paid by another live settlement. Restoring one
+     * whose expense was deleted would bring back a payment for a debt that no longer exists.
+     */
+    boolean restorable(Settlement settlement, ExpenseSplit split) {
+        if (settlement.getDeletedAt() == null) return true;
+        if (kindOf(settlement).isFund()) {
+            // Only into the fund it was part of, while that fund still exists.
+            return settlement.getFundId() != null && tripFundRepository.findLiveByTripId(settlement.getTripId())
+                    .filter(fund -> fund.getId().equals(settlement.getFundId())).isPresent();
+        }
+        if (kindOf(settlement) != SettlementKind.SHARE_MARK) return true;
+        if (split == null) return false;
+        if (split.getAmount() == null || settlement.getAmount() == null
+                || split.getAmount().compareTo(settlement.getAmount()) != 0) return false;
+        return settlementRepository.findActiveBySplitIds(List.of(split.getId())).isEmpty();
+    }
+
+    private SettlementResponse withRestorable(SettlementResponse response, Settlement settlement) {
+        if (settlement.getDeletedAt() == null) return response;
+        ExpenseSplit split = kindOf(settlement) == SettlementKind.SHARE_MARK && settlement.getSplitId() != null
+                ? expenseSplitRepository.findById(settlement.getSplitId()) : null;
+        response.setRestorable(restorable(settlement, split));
+        return response;
+    }
+
+    static SettlementKind kindOf(Settlement settlement) {
+        return settlement.getKind() == null ? SettlementKind.PAYMENT : settlement.getKind();
     }
 
     /**
@@ -278,6 +318,10 @@ public class SettlementService {
                         : ExpenseParticipants.person(ParticipantRef.user(settlement.getCreatedBy()), people))
                 .createdAt(settlement.getCreatedAt())
                 .deleted(settlement.getDeletedAt() != null)
+                .kind(kindOf(settlement).name())
+                .fundId(settlement.getFundId())
+                .splitId(settlement.getSplitId())
+                .editedAt(settlement.getEditedAt())
                 .build();
     }
 

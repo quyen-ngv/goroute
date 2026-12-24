@@ -75,6 +75,21 @@ public class ModerationFlagRepositoryImpl implements ModerationFlagRepository {
     }
 
     @Override
+    public Optional<ContentTakedown> findTakedownById(UUID id) {
+        return Optional.ofNullable(mapper.findTakedownById(id));
+    }
+
+    @Override
+    public Optional<ContentTakedown> findTakedown(String contentType, UUID contentId) {
+        return Optional.ofNullable(mapper.findTakedown(contentType, contentId));
+    }
+
+    @Override
+    public List<ContentTakedown> findTakedownsByIds(List<UUID> ids) {
+        return ids.isEmpty() ? List.of() : mapper.findTakedownsByIds(ids);
+    }
+
+    @Override
     public List<UUID> findActiveTakedownIds(String contentType, List<UUID> contentIds) {
         return contentIds.isEmpty() ? List.of() : mapper.findActiveTakedownIds(contentType, contentIds);
     }

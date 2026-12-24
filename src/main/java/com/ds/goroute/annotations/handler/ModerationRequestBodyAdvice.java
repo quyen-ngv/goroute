@@ -3,6 +3,7 @@ package com.ds.goroute.annotations.handler;
 import com.ds.goroute.constant.RequestKeyConstant;
 import com.ds.goroute.utils.ErrorMessages;
 import com.ds.goroute.constant.ErrorConstant;
+import com.ds.goroute.exception.BusinessError;
 import com.ds.goroute.exception.BusinessException;
 import com.ds.goroute.service.TextModerationService;
 import com.ds.goroute.service.moderation.ModeratedFieldScanner;
@@ -10,6 +11,7 @@ import com.ds.goroute.service.moderation.ModerationVerdict;
 import com.ds.goroute.service.moderation.PendingModerationFlags;
 import com.ds.goroute.type.ModerationAction;
 import com.ds.goroute.type.ModerationVisibility;
+import com.ds.goroute.type.TakedownReason;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.core.MethodParameter;
@@ -21,6 +23,8 @@ import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.servlet.mvc.method.annotation.RequestBodyAdvice;
 
 import java.lang.reflect.Type;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.UUID;
 
 /**
@@ -63,7 +67,7 @@ public class ModerationRequestBodyAdvice implements RequestBodyAdvice {
             ModerationVerdict verdict = textModerationService.evaluate(
                     annotation.contentType(), label, annotation.visibility(), value, userId);
             if (verdict.action() == ModerationAction.BLOCK) {
-                throw blocked(verdict);
+                throw blocked(verdict, label);
             }
             // Flagged text needs the human queue; public text needs the AI second pass.
             // Both only become actionable once the saved content has an id, so they are
@@ -87,11 +91,25 @@ public class ModerationRequestBodyAdvice implements RequestBodyAdvice {
      * The message names the violated group so the app can tell the author what to change.
      * The draft itself is never touched -- the request simply does not take effect.
      */
-    private BusinessException blocked(ModerationVerdict verdict) {
+    private BusinessException blocked(ModerationVerdict verdict, String fieldLabel) {
         String message = verdict.category() == null
                 ? ErrorMessages.of(ErrorConstant.CONTENT_BLOCKED_BY_MODERATION)
                 : ErrorMessages.of("moderation.category." + verdict.category().name());
-        return new BusinessException(ErrorConstant.CONTENT_BLOCKED_BY_MODERATION, message);
+        // Structured detail (E10-S03.6) so the composer can say which field and why, inline,
+        // in the app's own words; older apps keep reading the message.
+        Map<String, Object> detail = new LinkedHashMap<>();
+        detail.put("reasonCode", TakedownReason.fromCategory(verdict.category()).name());
+        if (verdict.category() != null) {
+            detail.put("category", verdict.category().name());
+        }
+        if (fieldLabel != null) {
+            detail.put("field", fieldLabel);
+        }
+        return new BusinessException(BusinessError.builder()
+                .code(ErrorConstant.CONTENT_BLOCKED_BY_MODERATION)
+                .message(message)
+                .data(detail)
+                .build());
     }
 
     private UUID currentUserId() {

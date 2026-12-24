@@ -11,6 +11,7 @@ import com.ds.goroute.entity.TripMember;
 import com.ds.goroute.exception.BusinessException;
 import com.ds.goroute.repository.ExpenseSplitRepository;
 import com.ds.goroute.repository.SettlementRepository;
+import com.ds.goroute.repository.TripFundRepository;
 import com.ds.goroute.repository.TripMemberRepository;
 import com.ds.goroute.repository.TripRepository;
 import com.ds.goroute.repository.UserRepository;
@@ -55,6 +56,7 @@ class SettlementServiceTest {
     private final UserRepository users = mock(UserRepository.class);
     private final NotificationHelper notifications = mock(NotificationHelper.class);
     private final TripRealtimePublisher realtime = mock(TripRealtimePublisher.class);
+    private final TripFundRepository funds = mock(TripFundRepository.class);
     private SettlementService service;
 
     private final UUID tripId = UUID.randomUUID();
@@ -67,7 +69,7 @@ class SettlementServiceTest {
     @BeforeEach
     void setUp() {
         service = new SettlementService(settlements, splits, trips, accessGuard,
-                new ExpenseParticipants(members, users), notifications, realtime);
+                new ExpenseParticipants(members, users), notifications, realtime, funds);
         when(accessGuard.requireAccess(tripId, owner)).thenReturn(trip);
         when(accessGuard.requireAccess(tripId, member)).thenReturn(trip);
         when(accessGuard.requireAccess(tripId, stranger))

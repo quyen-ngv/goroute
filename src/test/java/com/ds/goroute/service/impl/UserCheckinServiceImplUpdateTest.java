@@ -67,6 +67,9 @@ class UserCheckinServiceImplUpdateTest {
 
     @Mock private com.ds.goroute.service.UserGuideService userGuides;
 
+    @Mock private com.ds.goroute.service.checkin.CheckinCompanionService companionService;
+
+
     @InjectMocks private UserCheckinServiceImpl service;
 
     /**

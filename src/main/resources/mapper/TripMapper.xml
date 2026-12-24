@@ -705,21 +705,43 @@
               IS DISTINCT FROM (counted.activity_count, counted.memory_count)
     </update>
 
+    <!--
+         The point to look a trip's zone up at, carried in destination_lat/lng: the destination,
+         or, for a trip without destination coordinates, its first activity that has some.
+    -->
     <select id="selectWithoutTimezone" resultMap="TripResultMap">
-        SELECT id, destination_lat, destination_lng
-        FROM trips
-        WHERE timezone IS NULL
-          AND destination_lat IS NOT NULL AND destination_lng IS NOT NULL
-          AND is_deleted IS NOT TRUE
-        ORDER BY updated_at DESC
+        SELECT t.id,
+               CASE WHEN t.destination_lat IS NOT NULL AND t.destination_lng IS NOT NULL
+                    THEN t.destination_lat ELSE first_stop.lat END AS destination_lat,
+               CASE WHEN t.destination_lat IS NOT NULL AND t.destination_lng IS NOT NULL
+                    THEN t.destination_lng ELSE first_stop.lng END AS destination_lng
+        FROM trips t
+        LEFT JOIN LATERAL (
+            SELECT a.lat, a.lng
+            FROM activities a
+            WHERE a.trip_id = t.id
+              AND a.lat IS NOT NULL AND a.lng IS NOT NULL
+            ORDER BY a.day_number, a.sort_order NULLS LAST, a.created_at
+            LIMIT 1
+        ) first_stop ON t.destination_lat IS NULL OR t.destination_lng IS NULL
+        WHERE t.timezone IS NULL
+          AND t.is_deleted IS NOT TRUE
+          AND ((t.destination_lat IS NOT NULL AND t.destination_lng IS NOT NULL)
+               OR first_stop.lat IS NOT NULL)
+        ORDER BY t.updated_at DESC
         LIMIT #{limit}
     </select>
 
+    <!--
+         Writes only while the point is still the one looked up: the same destination, or still
+         no destination (the zone then came from the first activity; setting a destination later
+         clears it again in updateById).
+    -->
     <update id="updateTimezone">
         UPDATE trips SET timezone = #{timezone}
         WHERE id = #{id,javaType=java.util.UUID,jdbcType=OTHER}
-          AND destination_lat = #{destinationLat}
-          AND destination_lng = #{destinationLng}
+          AND ((destination_lat = #{destinationLat} AND destination_lng = #{destinationLng})
+               OR destination_lat IS NULL OR destination_lng IS NULL)
     </update>
 
     <!--

@@ -1,5 +1,6 @@
 package com.ds.goroute.dto.request;
 
+import com.ds.goroute.type.TakedownReason;
 import com.ds.goroute.type.ModerationFlagStatus;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
@@ -14,4 +15,9 @@ public class ResolveModerationFlagRequest {
 
     @Size(max = 1000)
     private String note;
+    /**
+     * The reason the author is told (E10-S03.6). The console always sends one; older callers
+     * get the one the category implies, or OTHER.
+     */
+    private TakedownReason reasonCode;
 }

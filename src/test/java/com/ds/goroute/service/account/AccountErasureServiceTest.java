@@ -29,12 +29,13 @@ class AccountErasureServiceTest {
     @Mock private UserCheckinService checkins;
     @Mock private ReviewService reviews;
     @Mock private TripService trips;
+    @Mock private com.ds.goroute.service.TripDocumentService documents;
 
     private AccountErasureService service;
 
     @BeforeEach
     void setUp() {
-        service = new AccountErasureService(repository, checkins, reviews, trips);
+        service = new AccountErasureService(repository, checkins, reviews, trips, documents);
     }
 
     @Test

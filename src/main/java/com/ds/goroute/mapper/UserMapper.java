@@ -18,7 +18,6 @@ public interface UserMapper {
 
     boolean existsByUsername(@Param("username") String username);
 
-    boolean ownsCheckinPhoto(@Param("userId") UUID userId, @Param("url") String url);
     
     User selectByProviderId(@Param("providerId") String providerId);
     

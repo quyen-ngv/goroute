@@ -3,9 +3,10 @@ package com.ds.goroute.config;
 import com.ds.goroute.entity.ImageModerationResult;
 import com.ds.goroute.repository.ModerationAuditRepository;
 import com.ds.goroute.repository.ModerationFlagRepository;
-import com.ds.goroute.service.NotificationService;
+import com.ds.goroute.service.moderation.ModerationNotifier;
 import com.ds.goroute.service.StorageService;
 import com.ds.goroute.service.impl.HiddenImageServiceImpl;
+import com.ds.goroute.type.ModeratedContentType;
 import com.ds.goroute.type.ModerationCategory;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.AfterEach;
@@ -39,9 +40,9 @@ class HiddenImageResponseConfigTest {
     private final ModerationAuditRepository auditRepository = mock(ModerationAuditRepository.class);
     private final ModerationFlagRepository flagRepository = mock(ModerationFlagRepository.class);
     private final StorageService storageService = mock(StorageService.class);
-    private final NotificationService notificationService = mock(NotificationService.class);
+    private final ModerationNotifier moderationNotifier = mock(ModerationNotifier.class);
     private final HiddenImageServiceImpl hiddenImages = new HiddenImageServiceImpl(
-            auditRepository, flagRepository, storageService, notificationService);
+            auditRepository, flagRepository, storageService, moderationNotifier);
 
     @AfterEach
     void clearRequest() {
@@ -71,6 +72,16 @@ class HiddenImageResponseConfigTest {
     }
 
     @Test
+    void theAuthorsTakedownScreenSeesTheRealImage() throws Exception {
+        hide();
+        onRequest("/v1/api/moderation/takedowns/" + UUID.randomUUID());
+
+        String json = writer().writeValueAsString(Map.of("url", HIDDEN_URL));
+
+        assertThat(json).contains(HIDDEN_URL);
+    }
+
+    @Test
     void hidingAnImageRecordsATakedownAndTellsTheUploader() {
         UUID ownerId = UUID.randomUUID();
         ImageModerationResult image = ImageModerationResult.builder()
@@ -79,7 +90,7 @@ class HiddenImageResponseConfigTest {
         hiddenImages.hide(image, ModerationCategory.SEXUAL);
 
         verify(flagRepository).insertTakedown(any());
-        verify(notificationService).createNotification(any(), any(), any(), anyString(), anyString(), any(), any());
+        verify(moderationNotifier).contentHidden(ModeratedContentType.IMAGE, image.getId(), null);
         assertThat(hiddenImages.isHidden(HIDDEN_URL)).isTrue();
         assertThat(hiddenImages.isHidden(VISIBLE_URL)).isFalse();
     }

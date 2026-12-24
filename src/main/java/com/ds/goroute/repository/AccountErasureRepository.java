@@ -21,7 +21,10 @@ public interface AccountErasureRepository {
     /** Accounts marked deleted whose row still holds personal data, oldest first. */
     List<UUID> findUnerasedDeletedUserIds(String anonymousEmailSuffix, int limit);
 
-    /** Follows, blocks, saved marks and posts, feed signals, map-search counters, notifications. */
+    /**
+     * Follows, blocks, saved marks and posts, feed signals, map-search counters, notifications;
+     * place spots not part of a place (approved / merged ones lose their review text and check-in).
+     */
     void deletePrivateRecords(UUID userId);
 
     /** Pengoo's profile and every 1:1 thread with its turns, proposals, notes and messages. */

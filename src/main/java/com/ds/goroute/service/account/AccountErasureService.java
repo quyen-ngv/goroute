@@ -3,6 +3,7 @@ package com.ds.goroute.service.account;
 import com.ds.goroute.repository.AccountErasureRepository;
 import com.ds.goroute.service.ReviewService;
 import com.ds.goroute.service.TripService;
+import com.ds.goroute.service.TripDocumentService;
 import com.ds.goroute.service.UserCheckinService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -42,6 +43,7 @@ public class AccountErasureService {
     private final UserCheckinService checkinService;
     private final ReviewService reviewService;
     private final TripService tripService;
+    private final TripDocumentService tripDocumentService;
 
     @Transactional
     public void erase(UUID userId) {
@@ -60,6 +62,9 @@ public class AccountErasureService {
             tripService.deleteTrip(tripId, userId);
         }
 
+        // Documents the person added to trips that live on (shared trips), files included.
+        int documents = tripDocumentService.eraseOwner(userId);
+
         repository.removeComments(userId);
         repository.withdrawFromMeetups(userId);
         repository.deleteAssistantData(userId);
@@ -67,8 +72,8 @@ public class AccountErasureService {
         repository.deletePrivateRecords(userId);
         repository.anonymiseUser(userId, "deleted+" + userId + ANONYMOUS_EMAIL_SUFFIX, ANONYMOUS_NAME);
 
-        log.info("Account erased: {} ({} reviews, {} check-ins, {} trips)",
-                userId, reviewIds.size(), checkinIds.size(), tripIds.size());
+        log.info("Account erased: {} ({} reviews, {} check-ins, {} trips, {} trip documents)",
+                userId, reviewIds.size(), checkinIds.size(), tripIds.size(), documents);
     }
 
     /** Accounts deleted before erasure existed, still holding personal data; oldest first. */

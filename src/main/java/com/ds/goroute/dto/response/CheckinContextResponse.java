@@ -47,6 +47,8 @@ public class CheckinContextResponse {
     private boolean musicAllowed;
     /** Whether this user may use camera filters and frames (CHECKIN.CAMERA_LOOKS_ENABLED, or beta). */
     private boolean cameraLooksAllowed;
+    /** Whether this user may tag the people who were there (CHECKIN.COMPANIONS_ENABLED, or beta; V315). */
+    private boolean companionsAllowed;
     private int maxCaptionLength;
     private int verifyRadiusMeters;
     /** True when the effective radius came from the selected Place instead of global config. */

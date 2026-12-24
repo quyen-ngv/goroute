@@ -14,18 +14,18 @@ import com.ds.goroute.exception.BusinessException;
 import com.ds.goroute.repository.ModerationFlagRepository;
 import com.ds.goroute.repository.PostRepository;
 import com.ds.goroute.repository.UserRepository;
-import com.ds.goroute.service.NotificationService;
+import com.ds.goroute.service.moderation.ModerationNotifier;
+import com.ds.goroute.service.moderation.TakedownSnapshot;
 import com.ds.goroute.service.PostAdminService;
 import com.ds.goroute.service.TripAccessGuard;
 import com.ds.goroute.service.post.PostEditor;
 import com.ds.goroute.service.post.PostResponseAssembler;
 import com.ds.goroute.service.post.PostResponseAssembler.View;
 import com.ds.goroute.type.ModeratedContentType;
-import com.ds.goroute.type.NotificationType;
+import com.ds.goroute.type.TakedownReason;
 import com.ds.goroute.type.PostMediaRole;
 import com.ds.goroute.type.PostStatus;
 import com.ds.goroute.type.PostType;
-import com.ds.goroute.utils.ErrorMessages;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -34,7 +34,6 @@ import org.springframework.web.multipart.MultipartFile;
 
 import java.time.LocalDateTime;
 import java.util.List;
-import java.util.Map;
 import java.util.UUID;
 
 /**
@@ -58,7 +57,7 @@ public class PostAdminServiceImpl implements PostAdminService {
     private final PostResponseAssembler assembler;
     private final TripAccessGuard tripAccessGuard;
     private final ModerationFlagRepository flagRepository;
-    private final NotificationService notificationService;
+    private final ModerationNotifier moderationNotifier;
 
     @Override
     @Transactional(readOnly = true)
@@ -154,10 +153,13 @@ public class PostAdminServiceImpl implements PostAdminService {
                 .ownerId(post.getUserId())
                 .category(request.getCategory())
                 .reason(request.getReason())
+                .reasonCode(TakedownReason.resolve(request.getReasonCode(), request.getCategory()))
+                .authorNote(request.getReason())
+                .contentSnapshot(TakedownSnapshot.of(post.getTitle(), post.getExcerpt(), null))
                 .removedBy(adminId)
                 .removedAt(LocalDateTime.now())
                 .build());
-        notifyOwner(post, adminId, request.getReason());
+        moderationNotifier.contentHidden(ModeratedContentType.POST, postId, adminId);
         log.info("Post {} hidden by admin {}", postId, adminId);
         return detail(post);
     }
@@ -196,22 +198,5 @@ public class PostAdminServiceImpl implements PostAdminService {
 
     private PostResponse detail(Post post) {
         return assembler.toResponse(post, View.console(true));
-    }
-
-    /** A silent hide creates a support ticket; a failed notification must not undo it either. */
-    private void notifyOwner(Post post, UUID adminId, String reason) {
-        try {
-            notificationService.createNotification(
-                    post.getUserId(),
-                    null,
-                    NotificationType.ADMIN_MESSAGE,
-                    ErrorMessages.of(ErrorConstant.CONTENT_TAKEN_DOWN),
-                    reason,
-                    Map.of("contentType", ModeratedContentType.POST.name(),
-                            "contentId", post.getId().toString()),
-                    adminId);
-        } catch (RuntimeException exception) {
-            log.warn("Could not notify {} about a post takedown: {}", post.getUserId(), exception.getMessage(), exception);
-        }
     }
 }

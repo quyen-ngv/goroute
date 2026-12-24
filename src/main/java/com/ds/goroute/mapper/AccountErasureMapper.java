@@ -27,6 +27,9 @@ public interface AccountErasureMapper {
 
     int deleteBlocks(@Param("userId") UUID userId);
 
+    /** Tags on other people's check-ins, and the tags this person put on their own (V315). */
+    int deleteCheckinCompanions(@Param("userId") UUID userId);
+
     int deleteSavedPlaceMarks(@Param("userId") UUID userId);
 
     int deleteSavedPosts(@Param("userId") UUID userId);
@@ -38,6 +41,12 @@ public interface AccountErasureMapper {
     int deleteAuthorAffinity(@Param("userId") UUID userId);
 
     int deleteMapSearchUsage(@Param("userId") UUID userId);
+
+    int deleteUndecidedPlaceSpots(@Param("userId") UUID userId);
+
+    int clearDecidedPlaceSpots(@Param("userId") UUID userId);
+
+    int deleteAppFeedback(@Param("userId") UUID userId);
 
     int deleteNotifications(@Param("userId") UUID userId);
 

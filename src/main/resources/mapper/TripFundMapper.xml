@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd" >
+<mapper namespace="com.ds.goroute.mapper.TripFundMapper">
+
+    <resultMap id="TripFundResultMap" type="com.ds.goroute.entity.TripFund">
+        <id column="id" property="id" javaType="java.util.UUID" jdbcType="OTHER"/>
+        <result column="trip_id" property="tripId" javaType="java.util.UUID" jdbcType="OTHER"/>
+        <result column="name" property="name" jdbcType="VARCHAR"/>
+        <result column="currency" property="currency" jdbcType="VARCHAR"/>
+        <result column="holder_user_id" property="holderUserId" javaType="java.util.UUID" jdbcType="OTHER"/>
+        <result column="holder_guest_member_id" property="holderGuestMemberId" javaType="java.util.UUID" jdbcType="OTHER"/>
+        <result column="created_by" property="createdBy" javaType="java.util.UUID" jdbcType="OTHER"/>
+        <result column="created_at" property="createdAt" jdbcType="TIMESTAMP"/>
+        <result column="updated_at" property="updatedAt" jdbcType="TIMESTAMP"/>
+        <result column="deleted_at" property="deletedAt" jdbcType="TIMESTAMP"/>
+    </resultMap>
+
+    <sql id="Columns">
+        id, trip_id, name, currency, holder_user_id, holder_guest_member_id, created_by, created_at,
+        updated_at, deleted_at
+    </sql>
+
+    <insert id="insert" parameterType="com.ds.goroute.entity.TripFund">
+        INSERT INTO trip_funds (id, trip_id, name, currency, holder_user_id, holder_guest_member_id,
+                                created_by, created_at, updated_at)
+        VALUES (#{id,javaType=java.util.UUID,jdbcType=OTHER}, #{tripId,javaType=java.util.UUID,jdbcType=OTHER},
+                #{name,jdbcType=VARCHAR}, #{currency},
+                #{holderUserId,javaType=java.util.UUID,jdbcType=OTHER},
+                #{holderGuestMemberId,javaType=java.util.UUID,jdbcType=OTHER},
+                #{createdBy,javaType=java.util.UUID,jdbcType=OTHER}, NOW(), NOW())
+    </insert>
+
+    <update id="updateById" parameterType="com.ds.goroute.entity.TripFund">
+        UPDATE trip_funds SET
+            name = #{name,jdbcType=VARCHAR},
+            currency = #{currency},
+            holder_user_id = #{holderUserId,javaType=java.util.UUID,jdbcType=OTHER},
+            holder_guest_member_id = #{holderGuestMemberId,javaType=java.util.UUID,jdbcType=OTHER},
+            updated_at = NOW()
+        WHERE id = #{id,javaType=java.util.UUID,jdbcType=OTHER} AND deleted_at IS NULL
+    </update>
+
+    <select id="selectLiveByTripId" resultMap="TripFundResultMap">
+        SELECT <include refid="Columns"/> FROM trip_funds
+        WHERE trip_id = #{tripId,javaType=java.util.UUID,jdbcType=OTHER} AND deleted_at IS NULL
+    </select>
+
+    <update id="softDelete">
+        UPDATE trip_funds SET deleted_at = NOW(), updated_at = NOW()
+        WHERE id = #{id,javaType=java.util.UUID,jdbcType=OTHER} AND deleted_at IS NULL
+    </update>
+
+    <!-- A guest holder linked to an account: the account holds the fund from now on. -->
+    <update id="moveGuestHolderToUser">
+        UPDATE trip_funds
+        SET holder_user_id = #{userId,javaType=java.util.UUID,jdbcType=OTHER}, holder_guest_member_id = NULL,
+            updated_at = NOW()
+        WHERE holder_guest_member_id = #{guestMemberId,javaType=java.util.UUID,jdbcType=OTHER}
+    </update>
+
+</mapper>

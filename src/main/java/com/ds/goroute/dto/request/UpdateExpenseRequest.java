@@ -68,4 +68,10 @@ public class UpdateExpenseRequest {
 
     /** How to split. Absent keeps the legacy behaviour: the split amounts as sent (or splitType). */
     private SplitMethod splitMethod;
+
+    /**
+     * Paid from the trip fund (V314): the fund's holder becomes the one payer and the currency
+     * must be the fund's. On update, false takes it off the fund and absent leaves it as it is.
+     */
+    private Boolean paidFromFund;
 }

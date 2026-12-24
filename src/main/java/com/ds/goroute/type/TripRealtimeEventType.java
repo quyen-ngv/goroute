@@ -44,7 +44,12 @@ public enum TripRealtimeEventType {
      * The trip's wish list or an activity's backup options changed; entityId is the item. Clients
      * reload the list.
      */
-    WISHLIST_UPDATED("wishlist.updated");
+    WISHLIST_UPDATED("wishlist.updated"),
+    /**
+     * A trip document shared with the trip (visibility TRIP) was added, changed, made private or
+     * removed; entityId is the document. Private documents never raise it. Clients reload the list.
+     */
+    DOCUMENT_UPDATED("document.updated");
 
     private final String wireValue;
 

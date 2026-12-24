@@ -983,6 +983,8 @@ public class TrackServiceImpl implements TrackService {
                 .offPlanRadiusM(businessConfig.getInt(BusinessConfigKey.TRACKER_OFFPLAN_RADIUS_M))
                 .offPlanMinMinutes(businessConfig.getInt(BusinessConfigKey.TRACKER_OFFPLAN_MIN_MINUTES))
                 .offPlanNameRadiusM(businessConfig.getInt(BusinessConfigKey.TRACKER_OFFPLAN_NAME_RADIUS_M))
+                .gapMinutes(businessConfig.getInt(BusinessConfigKey.TRACKER_GAP_MINUTES))
+                .gapDistanceM(businessConfig.getInt(BusinessConfigKey.TRACKER_GAP_DISTANCE_M))
                 .build();
     }
 

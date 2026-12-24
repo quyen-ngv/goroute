@@ -40,12 +40,16 @@ public class AccountErasureRepositoryImpl implements AccountErasureRepository {
     public void deletePrivateRecords(UUID userId) {
         mapper.deleteFollows(userId);
         mapper.deleteBlocks(userId);
+        mapper.deleteCheckinCompanions(userId);
         mapper.deleteSavedPlaceMarks(userId);
         mapper.deleteSavedPosts(userId);
         mapper.deleteFeedImpressions(userId);
         mapper.deleteFeedFeedback(userId);
         mapper.deleteAuthorAffinity(userId);
         mapper.deleteMapSearchUsage(userId);
+        mapper.deleteUndecidedPlaceSpots(userId);
+        mapper.clearDecidedPlaceSpots(userId);
+        mapper.deleteAppFeedback(userId);
         mapper.deleteNotifications(userId);
         mapper.deleteScheduledDeliveries(userId);
     }

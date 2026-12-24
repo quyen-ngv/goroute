@@ -57,7 +57,10 @@ public final class TrackResponses {
             int checkinMaxAccuracyM,
             int offPlanRadiusM,
             int offPlanMinMinutes,
-            int offPlanNameRadiusM) {
+            int offPlanNameRadiusM,
+            // TR-11: the app draws a step longer than both as a dashed "app was off" link.
+            int gapMinutes,
+            int gapDistanceM) {
     }
 
     public record Settings(

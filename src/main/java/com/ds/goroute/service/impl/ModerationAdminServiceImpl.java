@@ -19,14 +19,15 @@ import com.ds.goroute.repository.ModerationFlagRepository;
 import com.ds.goroute.repository.ModerationTermRepository;
 import com.ds.goroute.service.HiddenImageService;
 import com.ds.goroute.service.ModerationAdminService;
-import com.ds.goroute.service.NotificationService;
 import com.ds.goroute.service.TextModerationService;
+import com.ds.goroute.service.moderation.ModerationNotifier;
 import com.ds.goroute.service.moderation.ModerationVerdict;
+import com.ds.goroute.service.moderation.TakedownSnapshot;
 import com.ds.goroute.type.ContentReportStatus;
 import com.ds.goroute.type.ModeratedContentType;
 import com.ds.goroute.type.ModerationFlagStatus;
 import com.ds.goroute.type.ModerationVisibility;
-import com.ds.goroute.type.NotificationType;
+import com.ds.goroute.type.TakedownReason;
 import com.ds.goroute.utils.JsonUtils;
 import com.ds.goroute.utils.ModerationTextNormalizer;
 import lombok.extern.slf4j.Slf4j;
@@ -51,20 +52,20 @@ public class ModerationAdminServiceImpl implements ModerationAdminService {
     private final ModerationFlagRepository flagRepository;
     private final ModerationAuditRepository auditRepository;
     private final TextModerationService textModerationService;
-    private final NotificationService notificationService;
+    private final ModerationNotifier moderationNotifier;
     private final HiddenImageService hiddenImageService;
 
     public ModerationAdminServiceImpl(ModerationTermRepository termRepository,
                                       ModerationFlagRepository flagRepository,
                                       ModerationAuditRepository auditRepository,
                                       TextModerationService textModerationService,
-                                      NotificationService notificationService,
+                                      ModerationNotifier moderationNotifier,
                                       HiddenImageService hiddenImageService) {
         this.termRepository = termRepository;
         this.flagRepository = flagRepository;
         this.auditRepository = auditRepository;
         this.textModerationService = textModerationService;
-        this.notificationService = notificationService;
+        this.moderationNotifier = moderationNotifier;
         this.hiddenImageService = hiddenImageService;
     }
 
@@ -210,7 +211,7 @@ public class ModerationAdminServiceImpl implements ModerationAdminService {
         flagRepository.resolve(flagId, request.getStatus().name(), actorId, request.getNote());
 
         if (request.getStatus() == ModerationFlagStatus.REMOVED) {
-            takeDown(flag, actorId, request.getNote());
+            takeDown(flag, actorId, request.getNote(), request.getReasonCode());
         }
         if (flag.getContentType() == ModeratedContentType.IMAGE) {
             // An image the background check hid automatically comes back when a person
@@ -235,17 +236,21 @@ public class ModerationAdminServiceImpl implements ModerationAdminService {
      * Removal hides the content and tells its author why. The row itself stays: an appeal
      * with nothing left to look at is not an appeal.
      */
-    private void takeDown(ModerationFlag flag, UUID actorId, String note) {
+    private void takeDown(ModerationFlag flag, UUID actorId, String note, TakedownReason reasonCode) {
         // An image hidden automatically was already announced to its author.
         boolean wasHidden = flagRepository.findActiveTakedown(
                 flag.getContentType().name(), flag.getContentId()).isPresent();
+        String authorNote = note == null || note.isBlank() ? null : note.trim();
         flagRepository.insertTakedown(ContentTakedown.builder()
                 .id(UUID.randomUUID())
                 .contentType(flag.getContentType())
                 .contentId(flag.getContentId())
                 .ownerId(flag.getContentOwnerId())
                 .category(flag.getCategory())
-                .reason(note == null || note.isBlank() ? flag.getCategory().name() : note)
+                .reason(authorNote == null ? flag.getCategory().name() : authorNote)
+                .reasonCode(TakedownReason.resolve(reasonCode, flag.getCategory()))
+                .authorNote(authorNote)
+                .contentSnapshot(TakedownSnapshot.fromFlagContext(flag.getContextSnapshot()))
                 .removedBy(actorId)
                 .removedAt(LocalDateTime.now())
                 .build());
@@ -253,23 +258,7 @@ public class ModerationAdminServiceImpl implements ModerationAdminService {
         if (flag.getContentOwnerId() == null || wasHidden) {
             return;
         }
-        try {
-            notificationService.createNotification(
-                    flag.getContentOwnerId(),
-                    null,
-                    NotificationType.ADMIN_MESSAGE,
-                    ErrorMessages.of(ErrorConstant.CONTENT_TAKEN_DOWN),
-                    ErrorMessages.of("moderation.category." + flag.getCategory().name()),
-                    Map.of("contentType", flag.getContentType().name(),
-                            "contentId", flag.getContentId().toString(),
-                            "category", flag.getCategory().name()),
-                    actorId);
-        } catch (RuntimeException exception) {
-            // A silent removal creates a support ticket; a failed notification must not
-            // undo a moderation decision either.
-            log.warn("Could not notify {} about a takedown: {}",
-                    flag.getContentOwnerId(), exception.getMessage(), exception);
-        }
+        moderationNotifier.contentHidden(flag.getContentType(), flag.getContentId(), actorId);
     }
 
     // --- MOD-08: the numbers ---------------------------------------------------------

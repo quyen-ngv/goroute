@@ -17,6 +17,9 @@
         <result column="original_amount" property="originalAmount" jdbcType="DECIMAL"/>
         <result column="original_currency" property="originalCurrency" jdbcType="VARCHAR"/>
         <result column="split_id" property="splitId" javaType="java.util.UUID" jdbcType="OTHER"/>
+        <result column="kind" property="kind" jdbcType="VARCHAR"/>
+        <result column="fund_id" property="fundId" javaType="java.util.UUID" jdbcType="OTHER"/>
+        <result column="edited_at" property="editedAt" jdbcType="TIMESTAMP"/>
         <result column="created_by" property="createdBy" javaType="java.util.UUID" jdbcType="OTHER"/>
         <result column="created_at" property="createdAt" jdbcType="TIMESTAMP"/>
         <result column="updated_at" property="updatedAt" jdbcType="TIMESTAMP"/>
@@ -25,20 +28,22 @@
 
     <sql id="Columns">
         id, trip_id, from_user_id, from_guest_member_id, to_user_id, to_guest_member_id, amount, currency,
-        method, note, paid_at, original_amount, original_currency, split_id, created_by, created_at,
-        updated_at, deleted_at
+        method, note, paid_at, original_amount, original_currency, split_id, kind, fund_id, edited_at,
+        created_by, created_at, updated_at, deleted_at
     </sql>
 
     <insert id="insert" parameterType="com.ds.goroute.entity.Settlement">
         INSERT INTO settlements (id, trip_id, from_user_id, from_guest_member_id, to_user_id, to_guest_member_id,
                                  amount, currency, method, note, paid_at, original_amount, original_currency,
-                                 split_id, created_by, created_at, updated_at)
+                                 split_id, kind, fund_id, created_by, created_at, updated_at)
         VALUES (#{id,javaType=java.util.UUID,jdbcType=OTHER}, #{tripId,javaType=java.util.UUID,jdbcType=OTHER},
                 #{fromUserId,javaType=java.util.UUID,jdbcType=OTHER}, #{fromGuestMemberId,javaType=java.util.UUID,jdbcType=OTHER},
                 #{toUserId,javaType=java.util.UUID,jdbcType=OTHER}, #{toGuestMemberId,javaType=java.util.UUID,jdbcType=OTHER},
                 #{amount}, #{currency}, #{method,jdbcType=VARCHAR}, #{note,jdbcType=VARCHAR}, #{paidAt,jdbcType=TIMESTAMP},
                 #{originalAmount,jdbcType=DECIMAL}, #{originalCurrency,jdbcType=VARCHAR},
-                #{splitId,javaType=java.util.UUID,jdbcType=OTHER}, #{createdBy,javaType=java.util.UUID,jdbcType=OTHER},
+                #{splitId,javaType=java.util.UUID,jdbcType=OTHER},
+                COALESCE(#{kind,jdbcType=VARCHAR}, 'PAYMENT'), #{fundId,javaType=java.util.UUID,jdbcType=OTHER},
+                #{createdBy,javaType=java.util.UUID,jdbcType=OTHER},
                 NOW(), NOW())
     </insert>
 
@@ -56,6 +61,7 @@
             paid_at = #{paidAt,jdbcType=TIMESTAMP},
             original_amount = #{originalAmount,jdbcType=DECIMAL},
             original_currency = #{originalCurrency,jdbcType=VARCHAR},
+            edited_at = NOW(),
             updated_at = NOW()
         WHERE id = #{id,javaType=java.util.UUID,jdbcType=OTHER}
     </update>
@@ -136,12 +142,28 @@
         WHERE to_guest_member_id = #{guestMemberId,javaType=java.util.UUID,jdbcType=OTHER}
     </update>
 
-    <!-- After a guest became this user, a payment between the two of them is one person paying themself. -->
+    <!-- After a guest became this user, a payment between the two of them is one person paying themself.
+         A fund holder's own contribution is one on purpose (the fund view counts it) and stays. -->
     <update id="softDeleteSelfSettlements">
         UPDATE settlements SET deleted_at = NOW(), updated_at = NOW()
         WHERE deleted_at IS NULL
+          AND kind NOT IN ('FUND_CONTRIBUTION', 'FUND_REFUND', 'FUND_HANDOVER')
           AND from_user_id = #{userId,javaType=java.util.UUID,jdbcType=OTHER}
           AND to_user_id = #{userId,javaType=java.util.UUID,jdbcType=OTHER}
     </update>
+
+    <!-- A share merged into another one (guest linked to an account): its "paid" marks follow it. -->
+    <update id="relinkSplit">
+        UPDATE settlements SET split_id = #{toSplitId,javaType=java.util.UUID,jdbcType=OTHER}, updated_at = NOW()
+        WHERE split_id = #{fromSplitId,javaType=java.util.UUID,jdbcType=OTHER}
+    </update>
+
+    <!-- Live money movements of one fund, oldest first. -->
+    <select id="selectActiveByFundId" resultMap="SettlementResultMap">
+        SELECT <include refid="Columns"/> FROM settlements
+        WHERE deleted_at IS NULL
+          AND fund_id = #{fundId,javaType=java.util.UUID,jdbcType=OTHER}
+        ORDER BY paid_at, id
+    </select>
 
 </mapper>
