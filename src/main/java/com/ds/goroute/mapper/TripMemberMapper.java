@@ -41,4 +41,6 @@ public interface TripMemberMapper {
     List<TripMember> selectPendingByUserId(@Param("userId") UUID userId);
     
     List<TripMember> selectGuestsByEmail(@Param("email") String email);
+
+    TripMember selectNextOwner(@Param("tripId") UUID tripId, @Param("ownerId") UUID ownerId);
 }

@@ -1,6 +1,7 @@
 package com.ds.goroute.job;
 
 import com.ds.goroute.service.account.AccountErasureService;
+import com.ds.goroute.service.trip.TripOwnershipService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -27,8 +28,10 @@ import java.util.UUID;
 public class AccountErasureBackfillJob {
 
     static final int ACCOUNTS_PER_RUN = 100;
+    static final int TRIPS_PER_RUN = 200;
 
     private final AccountErasureService erasureService;
+    private final TripOwnershipService tripOwnershipService;
 
     @Scheduled(cron = "${goroute.jobs.account-erasure-backfill-cron:0 20 3 * * *}", zone = "Asia/Ho_Chi_Minh")
     public void eraseDeletedAccounts() {
@@ -44,6 +47,23 @@ public class AccountErasureBackfillJob {
         }
         if (!userIds.isEmpty()) {
             log.info("Erased {} of {} previously deleted accounts", erased, userIds.size());
+        }
+        handOverOrphanedTrips();
+    }
+
+    /** Shared trips left with an erased owner before erasure handed them over. */
+    private void handOverOrphanedTrips() {
+        List<UUID> tripIds = erasureService.findOrphanedTrips(TRIPS_PER_RUN);
+        int handedOver = 0;
+        for (UUID tripId : tripIds) {
+            try {
+                if (tripOwnershipService.handOver(tripId)) handedOver++;
+            } catch (Exception exception) {
+                log.error("Handing over trip {} failed: {}", tripId, exception.getMessage(), exception);
+            }
+        }
+        if (!tripIds.isEmpty()) {
+            log.info("Handed over {} of {} trips of erased owners", handedOver, tripIds.size());
         }
     }
 }

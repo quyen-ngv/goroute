@@ -51,6 +51,7 @@ public class AccountErasureRepositoryImpl implements AccountErasureRepository {
         mapper.clearDecidedPlaceSpots(userId);
         mapper.deleteAppFeedback(userId);
         mapper.deleteNotifications(userId);
+        mapper.deleteNotificationMutes(userId);
         mapper.deleteScheduledDeliveries(userId);
     }
 
@@ -86,5 +87,15 @@ public class AccountErasureRepositoryImpl implements AccountErasureRepository {
         boolean updated = mapper.anonymiseUser(userId, email, fullName) == 1;
         authSubjectCache.evict(userId);
         return updated;
+    }
+
+    @Override
+    public List<UUID> findSharedOwnedTripIds(UUID userId) {
+        return mapper.findSharedOwnedTripIds(userId);
+    }
+
+    @Override
+    public List<UUID> findOrphanedTripIds(String anonymousEmailSuffix, int limit) {
+        return mapper.findOrphanedTripIds(anonymousEmailSuffix, limit);
     }
 }

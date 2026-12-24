@@ -122,4 +122,7 @@ public interface TripRepository {
     boolean findSimplifyDebts(UUID tripId);
 
     void updateSimplifyDebts(UUID tripId, boolean simplifyDebts);
+
+    /** Sets the owner; a PUBLIC trip becomes PRIVATE, since the new owner did not publish it. */
+    void changeOwner(UUID tripId, UUID ownerId);
 }

@@ -1,8 +1,10 @@
 package com.ds.goroute.service.external;
 
 import com.ds.goroute.mapper.UserDeviceMapper;
+import com.ds.goroute.repository.NotificationPushMuteRepository;
 import com.ds.goroute.repository.NotificationRepository;
 import com.ds.goroute.service.notification.NotificationTemplateRenderer;
+import com.ds.goroute.type.NotificationGroup;
 import com.ds.goroute.type.NotificationType;
 import com.google.firebase.messaging.MessagingErrorCode;
 import org.junit.jupiter.api.DisplayName;
@@ -14,10 +16,15 @@ import java.time.ZoneOffset;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /** What a push carries and when a token is given up on. */
@@ -25,8 +32,28 @@ import static org.mockito.Mockito.when;
 class FirebaseServicePushRulesTest {
 
     private final NotificationRepository notifications = mock(NotificationRepository.class);
+    private final UserDeviceMapper devices = mock(UserDeviceMapper.class);
+    private final NotificationPushMuteRepository mutes = mock(NotificationPushMuteRepository.class);
     private final FirebaseService service = new FirebaseService(
-            mock(UserDeviceMapper.class), mock(NotificationTemplateRenderer.class), notifications);
+            devices, mock(NotificationTemplateRenderer.class), notifications, mutes);
+
+    @Test
+    @DisplayName("sends nothing of a kind the person turned off, and still sends what cannot be turned off")
+    void mutedKinds() {
+        UUID muted = UUID.randomUUID();
+        UUID other = UUID.randomUUID();
+        when(mutes.findMutedUserIds(eq(NotificationGroup.FOLLOWING), any())).thenReturn(Set.of(muted));
+        when(mutes.findMutedUserIds(eq(NotificationGroup.EXPENSE), any())).thenReturn(Set.of(muted));
+
+        service.sendPushToUsers(List.of(muted, other), NotificationType.FOLLOWING_CHECKIN, Map.of());
+        verify(devices).findActiveByUserIds(List.of(other));
+
+        service.sendPushToUser(muted, NotificationType.EXPENSE_ADDED, Map.of());
+        verify(devices, never()).findActiveByUserId(muted);
+
+        service.sendPushToUser(muted, NotificationType.MARKETPLACE_BOOKING_CONFIRMED, Map.of());
+        verify(devices).findActiveByUserId(muted);
+    }
 
     @Test
     @DisplayName("forgets a token only when FCM says it will never work again")

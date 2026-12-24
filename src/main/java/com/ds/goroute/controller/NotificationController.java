@@ -6,11 +6,15 @@ import com.ds.goroute.dto.request.AdminPushNotificationRequest;
 import com.ds.goroute.dto.request.AdminSinglePushNotificationRequest;
 import com.ds.goroute.dto.request.RegisterDeviceRequest;
 import com.ds.goroute.dto.request.UpdateDeviceRequest;
+import com.ds.goroute.dto.request.UpdateNotificationPreferenceRequest;
 import com.ds.goroute.dto.response.AdminPushNotificationResponse;
+import com.ds.goroute.dto.response.NotificationPreferenceResponse;
 import com.ds.goroute.dto.response.NotificationResponse;
 import com.ds.goroute.service.NotificationService;
 import com.ds.goroute.dto.response.UserDeviceResponse;
 import com.ds.goroute.service.UserDeviceService;
+import com.ds.goroute.service.notification.NotificationPreferenceService;
+import com.ds.goroute.type.NotificationGroup;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -29,6 +33,7 @@ public class NotificationController {
 
     private final NotificationService notificationService;
     private final UserDeviceService userDeviceService;
+    private final NotificationPreferenceService notificationPreferenceService;
 
     @GetMapping
     public ResponseEntity<BaseResponse<List<NotificationResponse>>> getNotifications(
@@ -66,6 +71,22 @@ public class NotificationController {
             @RequestParam(required = false) UUID tripId) {
         notificationService.markAllAsRead(userId, tripId);
         return ResponseEntity.ok(BaseResponse.ofSucceeded());
+    }
+
+    /** Every kind of push the person can turn off, and whether it is on. */
+    @GetMapping("/preferences")
+    public ResponseEntity<BaseResponse<List<NotificationPreferenceResponse>>> getPreferences(
+            @CurrentUser UUID userId) {
+        return ResponseEntity.ok(BaseResponse.ofSucceeded(notificationPreferenceService.getPreferences(userId)));
+    }
+
+    @PutMapping("/preferences/{group}")
+    public ResponseEntity<BaseResponse<List<NotificationPreferenceResponse>>> updatePreference(
+            @CurrentUser UUID userId,
+            @PathVariable NotificationGroup group,
+            @Valid @RequestBody UpdateNotificationPreferenceRequest request) {
+        return ResponseEntity.ok(BaseResponse.ofSucceeded(
+                notificationPreferenceService.setPushEnabled(userId, group, request.pushEnabled())));
     }
 
     @DeleteMapping("/{notificationId}")

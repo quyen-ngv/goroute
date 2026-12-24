@@ -806,4 +806,11 @@
         WHERE id = #{id,javaType=java.util.UUID,jdbcType=OTHER} AND is_deleted = FALSE
     </update>
 
+    <update id="changeOwner">
+        UPDATE trips SET
+            owner_id = #{ownerId,javaType=java.util.UUID,jdbcType=OTHER},
+            visibility = CASE WHEN visibility = 'PUBLIC' THEN 'PRIVATE' ELSE visibility END,
+            updated_at = NOW()
+        WHERE id = #{tripId,javaType=java.util.UUID,jdbcType=OTHER}
+    </update>
 </mapper>

@@ -14,8 +14,8 @@ import java.util.List;
 import java.util.UUID;
 
 /**
- * Several activities of one trip deleted, moved to one day, or put in a new order within one day,
- * in one transaction (E02-S02).
+ * Several activities of one trip deleted, moved to one day, put in a new order within one day, or
+ * shifted earlier/later, in one transaction (E02-S02).
  */
 @Data
 @Builder
@@ -23,7 +23,7 @@ import java.util.UUID;
 @AllArgsConstructor
 public class BulkActivityRequest {
 
-    public enum Action { DELETE, MOVE, REORDER }
+    public enum Action { DELETE, MOVE, REORDER, SHIFT }
 
     @NotNull(message = "action is required")
     private Action action;
@@ -39,4 +39,9 @@ public class BulkActivityRequest {
     @Min(value = 1, message = "toDayNumber must be at least 1")
     @Max(value = 400, message = "toDayNumber must be at most 400")
     private Integer toDayNumber;
+
+    /** SHIFT: minutes added to the start and end of each activity; negative moves them earlier. */
+    @Min(value = -720, message = "shiftMinutes must be at least -720")
+    @Max(value = 720, message = "shiftMinutes must be at most 720")
+    private Integer shiftMinutes;
 }

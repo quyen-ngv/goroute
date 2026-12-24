@@ -106,4 +106,9 @@ public class TripMemberRepositoryImpl implements TripMemberRepository {
         }
         return members;
     }
+
+    @Override
+    public Optional<TripMember> findNextOwner(UUID tripId, UUID ownerId) {
+        return Optional.ofNullable(tripMemberMapper.selectNextOwner(tripId, ownerId));
+    }
 }

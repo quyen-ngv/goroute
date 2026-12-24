@@ -2,6 +2,10 @@ package com.ds.goroute.service.impl;
 
 import com.ds.goroute.config.filter.AcceptLanguageFilter;
 import com.ds.goroute.service.PlaceTranslationService;
+import com.ds.goroute.service.trip.ActivityTimeShifter;
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ds.goroute.service.trip.DayOrderRetimer;
 import com.ds.goroute.service.TripAccessGuard;
 
@@ -64,6 +68,8 @@ import java.util.Map;
 @RequiredArgsConstructor
 @Slf4j
 public class ActivityServiceImpl implements ActivityService {
+
+    private static final ObjectMapper OPEN_HOURS_MAPPER = new ObjectMapper();
 
     private final ActivityRepository activityRepository;
     private final TripAccessGuard tripAccessGuard;
@@ -308,6 +314,8 @@ public class ActivityServiceImpl implements ActivityService {
         }
         if (request.getAction() == BulkActivityRequest.Action.REORDER) {
             reorderDay(trip, request.getToDayNumber(), request.getActivityIds(), targets);
+        } else if (request.getAction() == BulkActivityRequest.Action.SHIFT) {
+            shiftTimes(request.getShiftMinutes(), targets);
         } else if (request.getAction() == BulkActivityRequest.Action.MOVE) {
             Integer toDay = request.getToDayNumber();
             if (toDay == null || toDay > tripDayCount(trip)) {
@@ -368,6 +376,21 @@ public class ActivityServiceImpl implements ActivityService {
             activity.setStartTime(slot.startTime());
             activity.setEndTime(slot.endTime());
             activity.setSortOrder(slot.sortOrder());
+            activityRepository.updateById(activity);
+        }
+    }
+
+    /** Moves the activities by the same minutes, all or none ({@link ActivityTimeShifter}). */
+    private void shiftTimes(Integer minutes, List<Activity> targets) {
+        if (minutes == null || minutes == 0) {
+            throw new BusinessException(ErrorConstant.INVALID_PARAMETERS, "shiftMinutes is required");
+        }
+        for (Activity activity : targets) {
+            ActivityTimeShifter.Times times = ActivityTimeShifter.shift(activity, minutes)
+                    .orElseThrow(() -> new BusinessException(ErrorConstant.INVALID_PARAMETERS,
+                            "An activity would start on another day"));
+            activity.setStartTime(times.start());
+            activity.setEndTime(times.end());
             activityRepository.updateById(activity);
         }
     }
@@ -453,6 +476,7 @@ public class ActivityServiceImpl implements ActivityService {
                 .placeId(activity.getPlaceId())
                 .customPlaceId(activity.getCustomPlaceId())
                 .placeRefId(activity.getPlaceRefId())
+                .openHours(parseOpenHours(place))
                 .place(mapPlaceSummary(place, PlaceTranslationService.localizedName(placeTranslations, language)))
                 .name(localizedName != null ? localizedName : activity.getName())
                 .address(address)
@@ -491,6 +515,18 @@ public class ActivityServiceImpl implements ActivityService {
                 .localEventId(activity.getLocalEventId())
                 .localEvent(localEvent == null ? null : localEventResponses.summary(localEvent))
                 .build();
+    }
+
+    /** The linked place's weekly hours; null when it has none or they are unreadable. */
+    private Map<String, List<String>> parseOpenHours(Place place) {
+        if (place == null || !isNonBlank(place.getOpenHours())) return null;
+        try {
+            Map<String, List<String>> hours = OPEN_HOURS_MAPPER.readValue(place.getOpenHours(), new TypeReference<>() {});
+            return hours == null || hours.isEmpty() ? null : hours;
+        } catch (JsonProcessingException exception) {
+            log.warn("Unreadable open hours of place {}: {}", place.getId(), exception.getOriginalMessage());
+            return null;
+        }
     }
 
     private Place findLinkedPlace(Activity activity) {

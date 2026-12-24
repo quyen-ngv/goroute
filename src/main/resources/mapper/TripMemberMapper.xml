@@ -110,4 +110,13 @@
         AND is_guest = true
     </select>
 
+    <select id="selectNextOwner" resultMap="TripMemberResultMap">
+        SELECT m.* FROM trip_members m
+        JOIN users u ON u.id = m.user_id AND u.deleted_at IS NULL
+        WHERE m.trip_id = #{tripId,javaType=java.util.UUID,jdbcType=OTHER}
+          AND m.user_id &lt;&gt; #{ownerId,javaType=java.util.UUID,jdbcType=OTHER}
+          AND m.status = 'ACCEPTED'
+        ORDER BY COALESCE(m.joined_at, m.created_at), m.id
+        LIMIT 1
+    </select>
 </mapper>

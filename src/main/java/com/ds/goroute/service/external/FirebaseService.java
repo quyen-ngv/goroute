@@ -2,10 +2,12 @@ package com.ds.goroute.service.external;
 
 import com.ds.goroute.entity.UserDevice;
 import com.ds.goroute.mapper.UserDeviceMapper;
+import com.ds.goroute.repository.NotificationPushMuteRepository;
 import com.ds.goroute.repository.NotificationRepository;
 import com.ds.goroute.service.notification.NotificationDataKeys;
 import com.ds.goroute.service.notification.NotificationMessage;
 import com.ds.goroute.service.notification.NotificationTemplateRenderer;
+import com.ds.goroute.type.NotificationGroup;
 import com.ds.goroute.type.NotificationType;
 import com.google.firebase.messaging.*;
 import lombok.RequiredArgsConstructor;
@@ -58,8 +60,13 @@ public class FirebaseService {
     private final UserDeviceMapper userDeviceMapper;
     private final NotificationTemplateRenderer templateRenderer;
     private final NotificationRepository notificationRepository;
+    private final NotificationPushMuteRepository pushMuteRepository;
 
     public boolean sendPushToUser(UUID userId, NotificationType type, Map<String, Object> data) {
+        if (!withoutMuted(List.of(userId), type).contains(userId)) {
+            log.debug("Push {} muted by user {}", type, userId);
+            return false;
+        }
         List<UserDevice> devices = userDeviceMapper.findActiveByUserId(userId);
 
         if (devices.isEmpty()) {
@@ -93,7 +100,11 @@ public class FirebaseService {
         if (userIds == null || userIds.isEmpty()) {
             return 0;
         }
-        List<UserDevice> devices = userDeviceMapper.findActiveByUserIds(userIds);
+        java.util.Collection<UUID> recipients = withoutMuted(userIds, type);
+        if (recipients.isEmpty()) {
+            return 0;
+        }
+        List<UserDevice> devices = userDeviceMapper.findActiveByUserIds(recipients);
         java.util.Set<UUID> reached = new java.util.HashSet<>();
         for (Map.Entry<String, List<UserDevice>> group : groupByLanguage(devices).entrySet()) {
             NotificationMessage message;
@@ -111,6 +122,16 @@ public class FirebaseService {
             }
         }
         return reached.size();
+    }
+
+    /** The people who did not turn this kind of push off (E04-S06.6). */
+    private java.util.Collection<UUID> withoutMuted(java.util.Collection<UUID> userIds, NotificationType type) {
+        return NotificationGroup.of(type)
+                .map(group -> pushMuteRepository.findMutedUserIds(group, userIds))
+                .filter(muted -> !muted.isEmpty())
+                .<java.util.Collection<UUID>>map(muted ->
+                        userIds.stream().filter(userId -> !muted.contains(userId)).toList())
+                .orElse(userIds);
     }
 
     private Map<String, List<UserDevice>> groupByLanguage(List<UserDevice> devices) {

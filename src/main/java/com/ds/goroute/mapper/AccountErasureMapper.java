@@ -77,4 +77,10 @@ public interface AccountErasureMapper {
     int anonymiseUser(@Param("userId") UUID userId,
                       @Param("email") String email,
                       @Param("fullName") String fullName);
+
+    List<UUID> findSharedOwnedTripIds(@Param("userId") UUID userId);
+
+    List<UUID> findOrphanedTripIds(@Param("emailSuffix") String emailSuffix, @Param("limit") int limit);
+
+    int deleteNotificationMutes(@Param("userId") UUID userId);
 }

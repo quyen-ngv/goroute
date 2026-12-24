@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<mapper namespace="com.ds.goroute.mapper.NotificationPushMuteMapper">
+
+    <select id="selectGroupsByUserId" resultType="com.ds.goroute.type.NotificationGroup">
+        SELECT group_code FROM notification_push_mutes WHERE user_id = #{userId}
+    </select>
+
+    <select id="selectMutedUserIds" resultType="java.util.UUID">
+        SELECT user_id FROM notification_push_mutes
+        WHERE group_code = #{group}
+          AND user_id IN
+          <foreach collection="userIds" item="userId" open="(" separator="," close=")">#{userId}</foreach>
+    </select>
+
+    <insert id="insert">
+        INSERT INTO notification_push_mutes (user_id, group_code)
+        VALUES (#{userId}, #{group})
+        ON CONFLICT (user_id, group_code) DO NOTHING
+    </insert>
+
+    <delete id="delete">
+        DELETE FROM notification_push_mutes WHERE user_id = #{userId} AND group_code = #{group}
+    </delete>
+</mapper>

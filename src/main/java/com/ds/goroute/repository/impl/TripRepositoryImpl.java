@@ -214,4 +214,9 @@ public class TripRepositoryImpl implements TripRepository {
     public void updateSimplifyDebts(UUID tripId, boolean simplifyDebts) {
         tripMapper.updateSimplifyDebts(tripId, simplifyDebts);
     }
+
+    @Override
+    public void changeOwner(UUID tripId, UUID ownerId) {
+        tripMapper.changeOwner(tripId, ownerId);
+    }
 }

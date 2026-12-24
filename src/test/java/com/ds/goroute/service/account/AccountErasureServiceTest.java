@@ -30,12 +30,13 @@ class AccountErasureServiceTest {
     @Mock private ReviewService reviews;
     @Mock private TripService trips;
     @Mock private com.ds.goroute.service.TripDocumentService documents;
+    @Mock private com.ds.goroute.service.trip.TripOwnershipService ownership;
 
     private AccountErasureService service;
 
     @BeforeEach
     void setUp() {
-        service = new AccountErasureService(repository, checkins, reviews, trips, documents);
+        service = new AccountErasureService(repository, checkins, reviews, trips, documents, ownership);
     }
 
     @Test
@@ -59,6 +60,18 @@ class AccountErasureServiceTest {
         order.verify(repository).clearAiCallPayloads(USER);
         order.verify(repository).deletePrivateRecords(USER);
         order.verify(repository).anonymiseUser(eq(USER), anyString(), anyString());
+    }
+
+    @Test
+    void sharedTripsAreHandedOverOnceTheOwnersNameIsGone() {
+        UUID shared = UUID.randomUUID();
+        when(repository.findSharedOwnedTripIds(USER)).thenReturn(List.of(shared));
+
+        service.erase(USER);
+
+        InOrder order = inOrder(repository, ownership);
+        order.verify(repository).anonymiseUser(eq(USER), anyString(), anyString());
+        order.verify(ownership).handOver(shared);
     }
 
     @Test

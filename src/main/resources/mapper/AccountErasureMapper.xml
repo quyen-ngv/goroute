@@ -24,8 +24,8 @@
           AND COALESCE(t.is_deleted, FALSE) = FALSE
           AND NOT EXISTS (
               SELECT 1 FROM trip_members m
+              JOIN users u ON u.id = m.user_id AND u.deleted_at IS NULL
               WHERE m.trip_id = t.id
-                AND m.user_id IS NOT NULL
                 AND m.user_id &lt;&gt; #{userId}
                 AND m.status = 'ACCEPTED')
     </select>
@@ -175,4 +175,28 @@
             updated_at = NOW()
         WHERE id = #{userId}
     </update>
+
+    <select id="findSharedOwnedTripIds" resultType="java.util.UUID">
+        SELECT id FROM trips
+        WHERE owner_id = #{userId}
+          AND COALESCE(is_deleted, FALSE) = FALSE
+    </select>
+
+    <select id="findOrphanedTripIds" resultType="java.util.UUID">
+        SELECT t.id FROM trips t
+        JOIN users o ON o.id = t.owner_id AND o.email LIKE '%' || #{emailSuffix}
+        WHERE COALESCE(t.is_deleted, FALSE) = FALSE
+          AND EXISTS (
+              SELECT 1 FROM trip_members m
+              JOIN users u ON u.id = m.user_id AND u.deleted_at IS NULL
+              WHERE m.trip_id = t.id
+                AND m.user_id &lt;&gt; t.owner_id
+                AND m.status = 'ACCEPTED')
+        ORDER BY t.id
+        LIMIT #{limit}
+    </select>
+
+    <delete id="deleteNotificationMutes">
+        DELETE FROM notification_push_mutes WHERE user_id = #{userId}
+    </delete>
 </mapper>

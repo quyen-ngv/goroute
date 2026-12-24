@@ -48,6 +48,12 @@ public class ActivityResponse {
 
     private Integer endDayNumber;
 
+    /**
+     * The linked place's weekly opening hours as Google words them, keyed by weekday; null when
+     * unknown. The itinerary warns about a stop scheduled while its place is closed.
+     */
+    private java.util.Map<String, List<String>> openHours;
+
     private BigDecimal estimatedCost;
     private String costCurrency;
     private String category;

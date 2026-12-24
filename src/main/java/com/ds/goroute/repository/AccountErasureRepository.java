@@ -15,14 +15,15 @@ public interface AccountErasureRepository {
 
     List<UUID> findReviewIds(UUID userId);
 
-    /** Live trips the person owns that no other account has joined. */
+    /** Live trips the person owns that no other live account has joined. */
     List<UUID> findSoloOwnedTripIds(UUID userId);
 
     /** Accounts marked deleted whose row still holds personal data, oldest first. */
     List<UUID> findUnerasedDeletedUserIds(String anonymousEmailSuffix, int limit);
 
     /**
-     * Follows, blocks, saved marks and posts, feed signals, map-search counters, notifications;
+     * Follows, blocks, saved marks and posts, feed signals, map-search counters, notifications
+     * and their settings;
      * place spots not part of a place (approved / merged ones lose their review text and check-in).
      */
     void deletePrivateRecords(UUID userId);
@@ -41,4 +42,10 @@ public interface AccountErasureRepository {
 
     /** Replaces every personal column of the users row and marks it deleted; true when it existed. */
     boolean anonymiseUser(UUID userId, String email, String fullName);
+
+    /** Live trips the person still owns; asked once the ones nobody else can use are deleted. */
+    List<UUID> findSharedOwnedTripIds(UUID userId);
+
+    /** Live trips of erased owners that a member with a live account could take over. */
+    List<UUID> findOrphanedTripIds(String anonymousEmailSuffix, int limit);
 }

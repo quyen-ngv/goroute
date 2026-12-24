@@ -5,6 +5,7 @@ import com.ds.goroute.service.ReviewService;
 import com.ds.goroute.service.TripService;
 import com.ds.goroute.service.TripDocumentService;
 import com.ds.goroute.service.UserCheckinService;
+import com.ds.goroute.service.trip.TripOwnershipService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -24,7 +25,8 @@ import java.util.UUID;
  *
  * <p>The person's own content goes through the services that own it, so place scores, counters
  * and stored files follow: check-ins are removed, reviews deleted, and trips nobody else joined
- * deleted. Trips other accounts have joined stay with them; their owner shows as "Deleted user".
+ * deleted. Trips other accounts have joined stay with them and get a new owner
+ * ({@link TripOwnershipService}).
  * Private records (follows, blocks, saved items, feed signals, notifications, Pengoo's notes and
  * threads, AI prompts) are deleted outright.
  *
@@ -44,6 +46,7 @@ public class AccountErasureService {
     private final ReviewService reviewService;
     private final TripService tripService;
     private final TripDocumentService tripDocumentService;
+    private final TripOwnershipService tripOwnershipService;
 
     @Transactional
     public void erase(UUID userId) {
@@ -72,13 +75,25 @@ public class AccountErasureService {
         repository.deletePrivateRecords(userId);
         repository.anonymiseUser(userId, "deleted+" + userId + ANONYMOUS_EMAIL_SUFFIX, ANONYMOUS_NAME);
 
-        log.info("Account erased: {} ({} reviews, {} check-ins, {} trips, {} trip documents)",
-                userId, reviewIds.size(), checkinIds.size(), tripIds.size(), documents);
+        // After the anonymising: the trip chat announces the departure with the owner's name.
+        List<UUID> sharedTripIds = repository.findSharedOwnedTripIds(userId);
+        for (UUID tripId : sharedTripIds) {
+            tripOwnershipService.handOver(tripId);
+        }
+
+        log.info("Account erased: {} ({} reviews, {} check-ins, {} trips, {} trips handed over, {} trip documents)",
+                userId, reviewIds.size(), checkinIds.size(), tripIds.size(), sharedTripIds.size(), documents);
     }
 
     /** Accounts deleted before erasure existed, still holding personal data; oldest first. */
     @Transactional(readOnly = true)
     public List<UUID> findUnerased(int limit) {
         return repository.findUnerasedDeletedUserIds(ANONYMOUS_EMAIL_SUFFIX, limit);
+    }
+
+    /** Shared trips whose owner was erased before trips were handed over. */
+    @Transactional(readOnly = true)
+    public List<UUID> findOrphanedTrips(int limit) {
+        return repository.findOrphanedTripIds(ANONYMOUS_EMAIL_SUFFIX, limit);
     }
 }

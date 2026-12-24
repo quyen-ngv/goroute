@@ -140,4 +140,6 @@ public interface TripMapper {
     Boolean selectSimplifyDebts(@Param("id") UUID id);
 
     int updateSimplifyDebts(@Param("id") UUID id, @Param("simplifyDebts") boolean simplifyDebts);
+
+    void changeOwner(@Param("tripId") UUID tripId, @Param("ownerId") UUID ownerId);
 }

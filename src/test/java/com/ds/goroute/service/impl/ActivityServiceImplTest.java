@@ -31,6 +31,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.time.LocalTime;
 import java.util.List;
 import java.util.UUID;
 
@@ -89,6 +90,7 @@ class ActivityServiceImplTest {
                 .longitude(new BigDecimal("108.2022"))
                 .reviewRating(new BigDecimal("4.8"))
                 .thumbnail("https://example.com/place.jpg")
+                .openHours("{\"Monday\":[\"9 AM-5 PM\"]}")
                 .build();
 
         // Access control now lives in TripAccessGuard, which has its own test.
@@ -106,6 +108,7 @@ class ActivityServiceImplTest {
         assertThat(result).hasSize(1);
         ActivityResponse response = result.getFirst();
         assertThat(response.getAddress()).isEqualTo("Current place address");
+        assertThat(response.getOpenHours()).containsEntry("Monday", List.of("9 AM-5 PM"));
         assertThat(response.getPhotoUrl()).isEqualTo("https://example.com/place.jpg");
         assertThat(response.getLat()).isEqualByComparingTo("16.0544");
         assertThat(response.getLng()).isEqualByComparingTo("108.2022");
@@ -152,6 +155,30 @@ class ActivityServiceImplTest {
         verify(activityRepository).updateById(first);
         verify(activityRepository).updateById(multiDay);
         verify(tripRealtimePublisher).publishAfterCommit(TripRealtimeEventType.ACTIVITY_REORDERED, tripId, null, userId);
+    }
+
+    @Test
+    void bulkShiftMovesTheListedTimesAndRefusesAllWhenOneWouldLeaveTheDay() {
+        UUID tripId = UUID.randomUUID();
+        UUID userId = UUID.randomUUID();
+        Activity lunch = Activity.builder().id(UUID.randomUUID()).tripId(tripId).dayNumber(1)
+                .startTime(LocalTime.of(12, 0)).endTime(LocalTime.of(13, 0)).build();
+        Activity bar = Activity.builder().id(UUID.randomUUID()).tripId(tripId).dayNumber(1)
+                .startTime(LocalTime.of(23, 0)).build();
+        when(tripAccessGuard.requireEditAccess(tripId, userId)).thenReturn(Trip.builder().id(tripId).build());
+        when(activityRepository.findByTripId(tripId)).thenReturn(List.of(lunch, bar));
+
+        service.bulkUpdate(tripId, BulkActivityRequest.builder().action(BulkActivityRequest.Action.SHIFT)
+                .activityIds(List.of(lunch.getId())).shiftMinutes(30).build(), userId);
+
+        assertThat(lunch.getStartTime()).isEqualTo(LocalTime.of(12, 30));
+        assertThat(lunch.getEndTime()).isEqualTo(LocalTime.of(13, 30));
+        assertThat(bar.getStartTime()).isEqualTo(LocalTime.of(23, 0));
+
+        assertThatThrownBy(() -> service.bulkUpdate(tripId, BulkActivityRequest.builder()
+                .action(BulkActivityRequest.Action.SHIFT).activityIds(List.of(bar.getId()))
+                .shiftMinutes(60).build(), userId)).isInstanceOf(BusinessException.class);
+        verify(activityRepository, never()).updateById(bar);
     }
 
     @Test

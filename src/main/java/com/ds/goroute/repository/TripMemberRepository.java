@@ -36,4 +36,7 @@ public interface TripMemberRepository {
     List<TripMember> findPendingByUserId(UUID userId);
     
     List<TripMember> findGuestsByEmail(String email);
+
+    /** The ACCEPTED member with a live account, other than {@code ownerId}, who joined first. */
+    Optional<TripMember> findNextOwner(UUID tripId, UUID ownerId);
 }
