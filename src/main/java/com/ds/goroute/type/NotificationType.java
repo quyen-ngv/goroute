@@ -101,6 +101,8 @@ public enum NotificationType {
     ITINERARY_ITEM_UPCOMING,
     /** No longer scheduled (one TRIP_DAY_ENDED per day replaced it); kept so stored rows still parse. */
     ITINERARY_ITEM_COMPLETED,
+    /** Morning of a trip day: how many stops it has and which come first. */
+    TRIP_DAY_PLAN,
     TRIP_DAY_ENDED,
     /** Evening before a trip day whose forecast has an advisory or likely rain. */
     TRIP_DAY_WEATHER_ALERT,

@@ -225,6 +225,8 @@ class NotificationTemplateRendererTest {
         data.put("userName", "Minh");
         data.put("reason", "Trời mưa");
         data.put("dayNumber", 2);
+        data.put("stopsCount", 4);
+        data.put("dayStops", "08:00 Temple · 10:00 Museum · 12:00 Market · +1");
         data.put("weather", "Heavy rain");
         data.put("weatherVi", "Mưa to");
         data.put("resetTime", "00:00 12/10/2026 (GMT+7)");

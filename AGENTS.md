@@ -153,7 +153,7 @@ Current typed business keys (all registered in `BusinessConfigKey`, read through
 | `PLACE_REVIEW` | `DEFAULT_REFRESH_MAX_REVIEWS` | count, 1..200 | safe fallback 200 | private/admin |
 | `PLACE_SEARCH` | `ELSEWHERE_ENABLED` / `ELSEWHERE_MAX` | boolean / count, 1..30 | safe fallback true / 10 | private/admin |
 | `TRIP_MEMORY` | `FREE_TRIP_MEMORY_LIMIT` | count, 1..1000 | safe fallback 50 | private/admin |
-| `TRIP_WEATHER` | `ALERT_ENABLED` | boolean (beta users always get it); sends the evening-before `TRIP_DAY_WEATHER_ALERT` to every trip member | safe fallback false | private/admin |
+| `TRIP_WEATHER` | `ALERT_ENABLED` | boolean (beta users always get it); sends the evening-before `TRIP_DAY_WEATHER_ALERT` to every trip member | true since V323 | private/admin |
 | `TRIP_WEATHER` | `ALERT_RAIN_PERCENT` | percent, 50..100; rain chance that triggers the alert without an advisory | safe fallback 80 | private/admin |
 | `TRIP` | `PAST_FROM_PHOTOS_ENABLED` | boolean (beta users always on); "past trip from photos" (E02-S01.6) | safe fallback false | members via `GET /v1/api/trips/past-from-photos/eligibility` (`enabled`) |
 | `TRIP` | `PAST_FROM_PHOTOS_MAX_DAYS` / `_MAX_STOPS` / `_PLACE_RADIUS_M` / `_MAX_GEOCODE` | days 1..366 / count 1..500 / metres 10..500 / count 0..100 | safe fallback 60 / 100 / 80 / 20 | max days and stops via eligibility; the rest private |

@@ -20,6 +20,9 @@ public class AppLinkAssociationServiceImpl implements AppLinkAssociationService 
     /** The shared profile link, below the prefix the reverse proxy mounts the app under. */
     static final String PROFILE_PATH = "/u/*";
 
+    /** The invite link of a trip. */
+    static final String TRIP_INVITE_PATH = TripInviteLinkServiceImpl.INVITE_PATH + "*";
+
     private final AppLinksProperties properties;
     private final String pathPrefix;
 
@@ -50,11 +53,13 @@ public class AppLinkAssociationServiceImpl implements AppLinkAssociationService 
             return Optional.empty();
         }
         String profilePath = pathPrefix + PROFILE_PATH;
+        String invitePath = pathPrefix + TRIP_INVITE_PATH;
         return Optional.of(new AppleAppSiteAssociationResponse(new AppleAppSiteAssociationResponse.Applinks(
                 List.of(new AppleAppSiteAssociationResponse.Detail(
                         appIds,
-                        List.of(Map.of("/", profilePath, "comment", "Shared profile links")),
-                        List.of(profilePath))))));
+                        List.of(Map.of("/", profilePath, "comment", "Shared profile links"),
+                                Map.of("/", invitePath, "comment", "Trip invite links")),
+                        List.of(profilePath, invitePath))))));
     }
 
     /** "https://host/goroute/" -> "/goroute"; a bare origin -> "". */

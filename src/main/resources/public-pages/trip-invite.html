@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="{{LANG}}">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" content="#F5F0EB">
+<title>{{TITLE}}</title>
+{{META}}
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+    /* Same palette as profile.html and ondetour.html. */
+    :root {
+        --pink: #F4538A; --pink-dark: #D63D72;
+        --cream: #F5F0EB; --cream-deep: #ECE1D2; --paper: #FFFFFF;
+        --ink: #2B2420; --ink-soft: #7A6E62; --line: #E7DCCC;
+        --font-display: 'Fraunces', Georgia, serif;
+        --font-body: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    }
+    *, *::before, *::after { box-sizing: border-box; }
+    html { -webkit-text-size-adjust: 100%; }
+    body {
+        margin: 0; min-height: 100vh; background: var(--cream); color: var(--ink);
+        font-family: var(--font-body); font-size: 15px; line-height: 1.5;
+        padding-bottom: env(safe-area-inset-bottom);
+    }
+    a { color: inherit; text-decoration: none; }
+    p { margin: 0; }
+    :focus-visible { outline: 2px solid var(--pink); outline-offset: 2px; }
+    .page { max-width: 480px; margin: 0 auto; padding: 0 16px 32px; }
+    .brand { display: flex; align-items: center; gap: 8px; padding: 16px 0; font-weight: 700; }
+    .brand img { width: 26px; height: 26px; border-radius: 7px; }
+    .invite {
+        background: var(--paper); border-radius: 22px; overflow: hidden; padding: 0 20px 22px;
+        box-shadow: 0 10px 28px rgba(43, 32, 20, .10);
+    }
+    .invite > :first-child:not(.cover) { padding-top: 22px; }
+    .cover {
+        display: block; width: calc(100% + 40px); max-width: none; margin: 0 -20px 18px;
+        aspect-ratio: 16 / 10; object-fit: cover; background: var(--cream-deep);
+    }
+    .from { color: var(--ink-soft); font-weight: 600; overflow-wrap: anywhere; }
+    h1 { margin: 4px 0 8px; font-family: var(--font-display); font-size: 27px; line-height: 1.2; overflow-wrap: anywhere; }
+    .summary { font-weight: 500; }
+    .counts, .hint { color: var(--ink-soft); font-size: 14px; }
+    .actions { display: flex; flex-direction: column; gap: 10px; margin-top: 18px; }
+    .btn {
+        display: block; padding: 14px 18px; border-radius: 999px; text-align: center;
+        font-weight: 600; background: var(--paper); border: 1px solid var(--line);
+    }
+    .btn-primary { background: var(--pink); border-color: var(--pink); color: #fff; }
+    .btn-primary:hover { background: var(--pink-dark); }
+    .actions .hint { text-align: center; }
+    [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<main class="page">
+    <div class="brand"><img src="{{BRAND_IMAGE}}" alt=""><span>OnDetour</span></div>
+    <section class="invite">{{CONTENT}}</section>
+    <div class="actions">{{ACTIONS}}</div>
+</main>
+<script>
+(function () {
+    var open = document.getElementById('open-app');
+    var play = document.getElementById('play-store');
+    var apple = document.getElementById('app-store');
+    if (!open || !play || !apple) return; // a dead link has nothing to open
+    var agent = navigator.userAgent;
+    var android = /Android/i.test(agent);
+    // An iPad asks for desktop pages and calls itself a Mac; only the touch screen tells.
+    var ios = /iPhone|iPad|iPod/i.test(agent) || (/Macintosh/.test(agent) && navigator.maxTouchPoints > 1);
+    if (android) {
+        // Opens the app when it is there, else the store.
+        open.href = 'intent://' + location.host + location.pathname
+            + '#Intent;scheme=https;package=app.ondetour;S.browser_fallback_url=' + encodeURIComponent(play.href) + ';end';
+        apple.hidden = true;
+    } else if (ios) {
+        var token = location.pathname.split('/').filter(Boolean).pop();
+        open.href = 'vietdetour://j/' + encodeURIComponent(token);
+        play.hidden = true;
+    } else {
+        open.hidden = true;
+    }
+})();
+</script>
+</body>
+</html>

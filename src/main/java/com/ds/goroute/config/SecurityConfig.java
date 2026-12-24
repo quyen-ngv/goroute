@@ -146,6 +146,8 @@ public class SecurityConfig {
                         // A shared profile link: the page itself. Its reads are under
                         // /v1/api/public/users/**, already open above.
                         .requestMatchers(HttpMethod.GET, "/u/*").permitAll()
+                        // A trip invite link: the page; its preview is under /v1/api/public/trip-invites/**.
+                        .requestMatchers(HttpMethod.GET, "/j/*").permitAll()
                         // App Links / Universal Links association files; the proxy forwards
                         // them from the root of the domain.
                         .requestMatchers(HttpMethod.GET,

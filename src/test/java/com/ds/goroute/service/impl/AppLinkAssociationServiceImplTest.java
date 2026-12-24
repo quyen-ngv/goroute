@@ -36,7 +36,7 @@ class AppLinkAssociationServiceImplTest {
     }
 
     @Test
-    void iosClaimsOnlyTheProfilePathBelowTheProxyPrefix() throws Exception {
+    void iosClaimsOnlyTheProfileAndInvitePathsBelowTheProxyPrefix() throws Exception {
         AppleAppSiteAssociationResponse association = new AppLinkAssociationServiceImpl(
                 new AppLinksProperties(), "https://onestudy.id.vn/goroute/").appleAppSiteAssociation().orElseThrow();
 
@@ -44,7 +44,8 @@ class AppLinkAssociationServiceImplTest {
         assertThat(json)
                 .contains("\"appIDs\":[\"9L33V2D6Z9.app.ondetour\"]")
                 .contains("\"/\":\"/goroute/u/*\"")
-                .contains("\"paths\":[\"/goroute/u/*\"]");
+                .contains("\"/\":\"/goroute/j/*\"")
+                .contains("\"paths\":[\"/goroute/u/*\",\"/goroute/j/*\"]");
     }
 
     @Test

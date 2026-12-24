@@ -4,12 +4,14 @@ import com.ds.goroute.enums.ConsentPurpose;
 import com.ds.goroute.service.consent.ConsentService;
 import com.ds.goroute.dto.response.PublicPage;
 import com.ds.goroute.dto.response.PublicUserProfileResponse;
+import com.ds.goroute.dto.response.TripInvitePreviewResponse;
 import com.ds.goroute.entity.Trip;
 import com.ds.goroute.repository.TripRepository;
 import com.ds.goroute.service.ContentModerationService;
 import com.ds.goroute.service.HiddenImageService;
 import com.ds.goroute.service.LocationImageService;
 import com.ds.goroute.service.PublicProfileService;
+import com.ds.goroute.service.TripInviteLinkService;
 import com.ds.goroute.type.ModeratedContentType;
 import com.ds.goroute.type.TripVisibility;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -37,6 +39,7 @@ class PublicPageServiceImplTest {
     private LocationImageService locationImages;
     private HiddenImageService hiddenImages;
     private ConsentService consents;
+    private final TripInviteLinkService inviteLinks = mock(TripInviteLinkService.class);
     private PublicPageServiceImpl service;
 
     @BeforeEach
@@ -49,7 +52,42 @@ class PublicPageServiceImplTest {
         consents = mock(ConsentService.class);
         when(profiles.findGuestProfile(any())).thenReturn(Optional.empty());
         service = new PublicPageServiceImpl(profiles, trips, moderation, locationImages, hiddenImages,
-                consents, new ObjectMapper(), BASE_URL + "/");
+                consents, inviteLinks, new ObjectMapper(), BASE_URL + "/");
+    }
+
+    @Test
+    void anInvitePageShowsTheTripsPreviewEscapedAndStaysOutOfSearch() {
+        when(inviteLinks.preview("tok", null)).thenReturn(Optional.of(TripInvitePreviewResponse.builder()
+                .tripName("Đà Lạt <b>4N3Đ</b>")
+                .destination("Đà Lạt")
+                .startDate(java.time.LocalDate.of(2026, 12, 24))
+                .endDate(java.time.LocalDate.of(2026, 12, 27))
+                .stopsCount(12)
+                .membersCount(3)
+                .ownerName("An")
+                .build()));
+
+        PublicPage page = service.tripInvitePage("tok", true);
+
+        assertThat(page.found()).isTrue();
+        assertThat(page.html())
+                .contains("<meta name=\"robots\" content=\"noindex\">")
+                .contains("An mời bạn tham gia chuyến đi")
+                .contains("Đà Lạt · 24/12/2026 – 27/12/2026 · 4 ngày")
+                .contains("12 điểm dừng · 3 người tham gia")
+                .contains("play.google.com", "apps.apple.com")
+                .doesNotContain("<b>4N3Đ</b>")
+                .doesNotContain("{{");
+    }
+
+    @Test
+    void aDeadInviteLinkGetsAPageThatSaysSo() {
+        when(inviteLinks.preview("gone", null)).thenReturn(Optional.empty());
+
+        PublicPage page = service.tripInvitePage("gone", true);
+
+        assertThat(page.found()).isFalse();
+        assertThat(page.html()).contains("Link mời không còn hiệu lực").doesNotContain("play.google.com", "{{");
     }
 
     @Test

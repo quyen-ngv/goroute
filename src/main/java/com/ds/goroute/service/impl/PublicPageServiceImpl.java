@@ -4,6 +4,7 @@ import com.ds.goroute.enums.ConsentPurpose;
 import com.ds.goroute.service.consent.ConsentService;
 import com.ds.goroute.dto.response.PublicPage;
 import com.ds.goroute.dto.response.PublicUserProfileResponse;
+import com.ds.goroute.dto.response.TripInvitePreviewResponse;
 import com.ds.goroute.entity.Trip;
 import com.ds.goroute.repository.TripRepository;
 import com.ds.goroute.service.ContentModerationService;
@@ -11,6 +12,7 @@ import com.ds.goroute.service.HiddenImageService;
 import com.ds.goroute.service.LocationImageService;
 import com.ds.goroute.service.PublicPageService;
 import com.ds.goroute.service.PublicProfileService;
+import com.ds.goroute.service.TripInviteLinkService;
 import com.ds.goroute.type.ModeratedContentType;
 import com.ds.goroute.type.TripVisibility;
 import com.fasterxml.jackson.core.JsonProcessingException;
@@ -26,8 +28,11 @@ import org.springframework.web.util.UriUtils;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
+import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
 import java.time.temporal.ChronoUnit;
 import java.util.LinkedHashMap;
+import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 import java.util.regex.Matcher;
@@ -38,6 +43,7 @@ import java.util.regex.Pattern;
 public class PublicPageServiceImpl implements PublicPageService {
 
     static final String PROFILE_TEMPLATE = "public-pages/profile.html";
+    static final String INVITE_TEMPLATE = "public-pages/trip-invite.html";
     static final String TRIP_TEMPLATE = "static/ondetour.html";
 
     /** The line in ondetour.html the trip's preview tags replace. */
@@ -51,6 +57,9 @@ public class PublicPageServiceImpl implements PublicPageService {
 
     static final String SITE_NAME = "OnDetour";
 
+    static final String PLAY_STORE_URL = "https://play.google.com/store/apps/details?id=app.ondetour";
+    static final String APP_STORE_URL = "https://apps.apple.com/us/app/ondetour/id6775022752";
+
     private static final Pattern PLACEHOLDER = Pattern.compile("\\{\\{([A-Z_]+)}}");
 
     /** Long enough for every preview surface; Google cuts around here too. */
@@ -62,11 +71,13 @@ public class PublicPageServiceImpl implements PublicPageService {
     private final LocationImageService locationImageService;
     private final HiddenImageService hiddenImageService;
     private final ConsentService consentService;
+    private final TripInviteLinkService tripInviteLinkService;
     private final ObjectMapper objectMapper;
     private final String publicBaseUrl;
 
     private volatile String profileTemplate;
     private volatile String tripTemplate;
+    private volatile String inviteTemplate;
 
     public PublicPageServiceImpl(PublicProfileService publicProfileService,
                                  TripRepository tripRepository,
@@ -74,6 +85,7 @@ public class PublicPageServiceImpl implements PublicPageService {
                                  LocationImageService locationImageService,
                                  HiddenImageService hiddenImageService,
                                  ConsentService consentService,
+                                 TripInviteLinkService tripInviteLinkService,
                                  ObjectMapper objectMapper,
                                  @Value("${goroute.public-base-url:http://localhost:8080}") String publicBaseUrl) {
         this.publicProfileService = publicProfileService;
@@ -82,6 +94,7 @@ public class PublicPageServiceImpl implements PublicPageService {
         this.locationImageService = locationImageService;
         this.hiddenImageService = hiddenImageService;
         this.consentService = consentService;
+        this.tripInviteLinkService = tripInviteLinkService;
         this.objectMapper = objectMapper;
         this.publicBaseUrl = publicBaseUrl == null ? "" : publicBaseUrl.replaceAll("/+$", "");
     }
@@ -152,6 +165,82 @@ public class PublicPageServiceImpl implements PublicPageService {
                 + metaTags(title, description, visibleImage(cover), canonicalUrl, "article",
                         trip.getVisibility() == TripVisibility.PUBLIC);
         return new PublicPage(true, page.replace(TRIP_TITLE_TAG, tags));
+    }
+
+    @Override
+    public PublicPage tripInvitePage(String token, boolean vietnamese) {
+        Copy copy = vietnamese ? Copy.VI : Copy.EN;
+        TripInvitePreviewResponse invite = tripInviteLinkService.preview(token, null).orElse(null);
+        String canonicalUrl = publicBaseUrl + TripInviteLinkServiceImpl.INVITE_PATH
+                + UriUtils.encodePathSegment(token == null ? "" : token.trim(), StandardCharsets.UTF_8);
+
+        Map<String, String> values = new LinkedHashMap<>();
+        values.put("LANG", vietnamese ? "vi" : "en");
+        values.put("BRAND_IMAGE", html(brandImageUrl()));
+        if (invite == null) {
+            values.put("TITLE", html(copy.inviteGoneTitle()));
+            values.put("META", metaTags(copy.inviteGoneTitle(), copy.inviteGoneDescription(), brandImageUrl(),
+                    canonicalUrl, "website", false));
+            values.put("CONTENT", "<h1>" + html(copy.inviteGoneTitle()) + "</h1>\n<p class=\"hint\">"
+                    + html(copy.inviteGoneDescription()) + "</p>");
+            values.put("ACTIONS", "");
+            return new PublicPage(false, fill(inviteTemplate(), values));
+        }
+
+        String tripName = invite.tripName() == null || invite.tripName().isBlank() ? SITE_NAME : invite.tripName().trim();
+        String title = copy.inviteTitle(invite.ownerName(), tripName);
+        String summary = inviteSummary(invite, copy);
+        String image = visibleImage(invite.coverImageUrl());
+        values.put("TITLE", html(title));
+        values.put("META", metaTags(title, summary.isEmpty() ? copy.inviteHint() : summary, image,
+                canonicalUrl, "website", false));
+        values.put("CONTENT", inviteContent(invite, tripName, summary, image, copy));
+        values.put("ACTIONS", inviteActions(copy));
+        return new PublicPage(true, fill(inviteTemplate(), values));
+    }
+
+    private static String inviteContent(TripInvitePreviewResponse invite, String tripName, String summary,
+                                        String image, Copy copy) {
+        StringBuilder content = new StringBuilder();
+        content.append("<img class=\"cover\" src=\"").append(html(image)).append("\" alt=\"\">\n");
+        content.append("<p class=\"from\">").append(html(copy.inviteFrom(invite.ownerName()))).append("</p>\n");
+        content.append("<h1>").append(html(tripName)).append("</h1>\n");
+        if (!summary.isEmpty()) {
+            content.append("<p class=\"summary\">").append(html(summary)).append("</p>\n");
+        }
+        content.append("<p class=\"counts\">").append(html(copy.inviteCounts(invite.stopsCount(), invite.membersCount())))
+                .append("</p>\n");
+        content.append("<p class=\"hint\">").append(html(copy.inviteHint())).append("</p>");
+        return content.toString();
+    }
+
+    /** The page's script keeps the buttons that fit the reader's phone. */
+    private static String inviteActions(Copy copy) {
+        return "<a class=\"btn btn-primary\" id=\"open-app\" href=\"#\">" + html(copy.openInApp()) + "</a>\n"
+                + "<a class=\"btn\" id=\"play-store\" href=\"" + PLAY_STORE_URL + "\">Google Play</a>\n"
+                + "<a class=\"btn\" id=\"app-store\" href=\"" + APP_STORE_URL + "\">App Store</a>\n"
+                + "<p class=\"hint\">" + html(copy.installHint()) + "</p>";
+    }
+
+    /** "Đà Lạt · 24/12/2026 – 27/12/2026 · 4 ngày", without what the trip does not have. */
+    private static String inviteSummary(TripInvitePreviewResponse invite, Copy copy) {
+        StringBuilder summary = new StringBuilder();
+        if (invite.destination() != null && !invite.destination().isBlank()) {
+            summary.append(invite.destination().trim());
+        }
+        LocalDate start = invite.startDate();
+        LocalDate end = invite.endDate();
+        if (start != null && end != null && !end.isBefore(start)) {
+            if (!summary.isEmpty()) {
+                summary.append(" · ");
+            }
+            summary.append(copy.date(start));
+            if (!end.equals(start)) {
+                summary.append(" – ").append(copy.date(end));
+            }
+            summary.append(" · ").append(copy.days(ChronoUnit.DAYS.between(start, end) + 1));
+        }
+        return summary.toString();
     }
 
     /**
@@ -321,6 +410,15 @@ public class PublicPageServiceImpl implements PublicPageService {
         return template;
     }
 
+    private String inviteTemplate() {
+        String template = inviteTemplate;
+        if (template == null) {
+            template = read(INVITE_TEMPLATE);
+            inviteTemplate = template;
+        }
+        return template;
+    }
+
     private static String read(String path) {
         try {
             return StreamUtils.copyToString(new ClassPathResource(path).getInputStream(), StandardCharsets.UTF_8);
@@ -356,6 +454,62 @@ public class PublicPageServiceImpl implements PublicPageService {
             return vi()
                     ? "Tài khoản này không tồn tại hoặc đã bị xoá."
                     : "This account does not exist or has been deleted.";
+        }
+
+        String inviteTitle(String owner, String tripName) {
+            if (owner == null || owner.isBlank()) {
+                return (vi() ? "Lời mời tham gia: " : "Join the trip: ") + tripName;
+            }
+            return vi() ? owner + " mời bạn tham gia: " + tripName : owner + " invites you to join: " + tripName;
+        }
+
+        String inviteFrom(String owner) {
+            if (owner == null || owner.isBlank()) {
+                return vi() ? "Bạn được mời tham gia chuyến đi" : "You are invited to a trip";
+            }
+            return vi() ? owner + " mời bạn tham gia chuyến đi" : owner + " invites you to a trip";
+        }
+
+        String inviteCounts(int stops, int members) {
+            return vi()
+                    ? stops + " điểm dừng · " + members + " người tham gia"
+                    : stops + (stops == 1 ? " stop · " : " stops · ") + members + (members == 1 ? " traveller" : " travellers");
+        }
+
+        String inviteHint() {
+            return vi()
+                    ? "Mở trong ứng dụng OnDetour để xem lịch trình và cùng lên kế hoạch."
+                    : "Open it in the OnDetour app to see the itinerary and plan together.";
+        }
+
+        String openInApp() {
+            return vi() ? "Tham gia trong ứng dụng" : "Join in the app";
+        }
+
+        String installHint() {
+            return vi()
+                    ? "Chưa có ứng dụng? Cài xong, bấm lại đường link này để vào chuyến đi."
+                    : "No app yet? Install it, then tap this link again to join the trip.";
+        }
+
+        String inviteGoneTitle() {
+            return vi() ? "Link mời không còn hiệu lực" : "This invite link no longer works";
+        }
+
+        String inviteGoneDescription() {
+            return vi()
+                    ? "Chủ chuyến đi đã đổi link hoặc chuyến đi không còn. Hãy xin link mới."
+                    : "The trip's owner changed the link or the trip is gone. Ask for a new one.";
+        }
+
+        String days(long days) {
+            return vi() ? days + " ngày" : days + (days == 1 ? " day" : " days");
+        }
+
+        String date(LocalDate date) {
+            return date.format(vi()
+                    ? DateTimeFormatter.ofPattern("dd/MM/yyyy")
+                    : DateTimeFormatter.ofPattern("MMM d, yyyy", Locale.ENGLISH));
         }
 
         String checkins() {

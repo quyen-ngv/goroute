@@ -25,4 +25,10 @@ public interface PublicPageService {
      * generic tags so a private trip's name never reaches a crawler.
      */
     PublicPage tripPage(UUID tripId);
+
+    /**
+     * The page behind an invite link, {@code /j/{token}}: the trip's short preview and the buttons
+     * that open or install the app. Never indexed.
+     */
+    PublicPage tripInvitePage(String token, boolean vietnamese);
 }

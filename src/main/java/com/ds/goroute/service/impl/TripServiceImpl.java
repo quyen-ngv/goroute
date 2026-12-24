@@ -120,6 +120,9 @@ public class TripServiceImpl implements TripService {
      */
     @org.springframework.beans.factory.annotation.Autowired
     private com.ds.goroute.service.TripDocumentService tripDocumentService;
+    /** Field-injected for the same reason; null in those tests, which removeMember tolerates. */
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.ds.goroute.service.TripInviteLinkService tripInviteLinkService;
     private final TripDestinationRepository tripDestinationRepository;
     private final SocialNotificationService socialNotificationService;
     private final UserCheckinService userCheckinService;
@@ -861,6 +864,9 @@ public class TripServiceImpl implements TripService {
             return;
         }
 
+        if (member.getUserId() != null && tripInviteLinkService != null) {
+            tripInviteLinkService.onMemberRemoved(tripId);
+        }
         if (member.getStatus() == MemberStatus.PENDING) {
             tripMemberRepository.deleteById(memberId);
             NotificationType type = member.getInvitedBy() == null

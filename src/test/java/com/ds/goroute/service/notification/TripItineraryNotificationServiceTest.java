@@ -432,6 +432,67 @@ class TripItineraryNotificationServiceTest {
         org.mockito.Mockito.verifyNoMoreInteractions(sender);
     }
 
+    @Test
+    void sendsTheDaysPlanAtSevenWithTheFirstStopsAndADeepLinkToThatDay() {
+        Trip trip = trip(LocalDate.of(2026, 8, 20));
+        LocalDate day = trip.getStartDate().plusDays(1);
+        Activity freeText = placeActivity(trip, 2, LocalTime.of(8, 30), null);
+        freeText.setPlaceId(null);
+        when(activityRepository.findByTripId(trip.getId())).thenReturn(List.of(
+                placeActivity(trip, 2, null, null),
+                placeActivity(trip, 2, LocalTime.of(14, 0), null),
+                placeActivity(trip, 2, LocalTime.of(9, 0), null),
+                freeText,
+                placeActivity(trip, 2, LocalTime.of(11, 30), null)));
+        when(tripMemberRepository.findByTripId(trip.getId())).thenReturn(List.of());
+        when(sender.sendOnce(any(), any(), any(), any(), any(), any())).thenReturn(true);
+
+        assertThat(service.processTrip(trip, bangkok(day, 7, 1))).isEqualTo(1);
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<Map<String, Object>> dataCaptor = ArgumentCaptor.forClass(Map.class);
+        verify(sender).sendOnce(
+                eq(trip.getOwnerId()),
+                eq(trip.getId()),
+                eq(NotificationType.TRIP_DAY_PLAN),
+                eq(trip.getId() + ":TRIP_DAY_PLAN:" + trip.getId() + ":" + day),
+                any(),
+                dataCaptor.capture()
+        );
+        assertThat(dataCaptor.getValue())
+                .containsEntry("dayNumber", 2)
+                .containsEntry("stopsCount", 4)
+                .containsEntry("dayStops", "09:00 Stop 09:00 · 11:30 Stop 11:30 · 14:00 Stop 14:00 · +1")
+                .containsEntry("deepLink", "/trip/" + trip.getId() + "?day=2");
+    }
+
+    @Test
+    void sendsTheDaysPlanAnHourBeforeAnEarlyFirstStop() {
+        Trip trip = trip(LocalDate.of(2026, 8, 20));
+        LocalDate day = trip.getStartDate().plusDays(1);
+        when(activityRepository.findByTripId(trip.getId()))
+                .thenReturn(List.of(placeActivity(trip, 2, LocalTime.of(5, 0), null)));
+        when(tripMemberRepository.findByTripId(trip.getId())).thenReturn(List.of());
+
+        assertThat(service.processTrip(trip, bangkok(day, 7, 1))).isZero();
+        org.mockito.Mockito.verifyNoInteractions(sender);
+
+        when(sender.sendOnce(any(), any(), any(), any(), any(), any())).thenReturn(true);
+        assertThat(service.processTrip(trip, bangkok(day, 4, 1))).isEqualTo(1);
+        verify(sender).sendOnce(any(), any(), eq(NotificationType.TRIP_DAY_PLAN), any(), any(), any(Map.class));
+    }
+
+    @Test
+    void theDaysPlanReplacesTheTwoHourReminderSentAtTheSameMoment() {
+        Trip trip = trip(LocalDate.of(2026, 8, 20));
+        when(activityRepository.findByTripId(trip.getId()))
+                .thenReturn(List.of(placeActivity(trip, 1, LocalTime.of(9, 0), null)));
+        when(tripMemberRepository.findByTripId(trip.getId())).thenReturn(List.of());
+        when(sender.sendOnce(any(), any(), any(), any(), any(), any())).thenReturn(true);
+
+        assertThat(service.processTrip(trip, bangkok(trip.getStartDate(), 7, 1))).isEqualTo(1);
+        verify(sender).sendOnce(any(), any(), eq(NotificationType.TRIP_DAY_PLAN), any(), any(), any(Map.class));
+    }
+
     private Activity placeActivity(Trip trip, int dayNumber, LocalTime start, LocalTime end) {
         return Activity.builder()
                 .id(UUID.randomUUID())

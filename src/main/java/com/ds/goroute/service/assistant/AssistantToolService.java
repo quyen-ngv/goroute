@@ -288,6 +288,7 @@ public class AssistantToolService {
         putIfPresent(out, "price", PlaceAiFacts.priceLabel(place.getPriceRange(), place.getAttributes()));
         putIfPresent(out, "tags", emptyToNull(PlaceAiFacts.aboutTags(place.getAbout())));
         putIfPresent(out, "hours", weeklyHours(place.getOpenHours()));
+        putIfPresent(out, "openHours", openWeek(place));
         putIfPresent(out, "menu", emptyToNull(PlaceAiFacts.menuHighlights(place.getMenu(), 10)));
         putIfPresent(out, "description", truncate(place.getAiDescription(), 400));
         putIfPresent(out, "visitMinutes", place.getVisitDurationMinutes());
@@ -1026,6 +1027,7 @@ public class AssistantToolService {
         putIfPresent(row, "price", PlaceAiFacts.priceLabel(place.getPriceRange(), place.getAttributes()));
         putIfPresent(row, "tags", emptyToNull(PlaceAiFacts.aboutTags(place.getAbout())));
         putIfPresent(row, "hours", dayHours(place.getOpenHours(), hoursOn));
+        putIfPresent(row, "openHours", openWeek(place));
         if (place.getLatitude() != null && place.getLongitude() != null) {
             row.put("distanceKm", round(haversineKm(anchor.lat(), anchor.lng(), place.getLatitude(), place.getLongitude()), 1));
         }
@@ -1071,6 +1073,15 @@ public class AssistantToolService {
         Set<String> distinct = new LinkedHashSet<>();
         hours.values().forEach(values -> distinct.add(String.join(", ", values)));
         return distinct.size() == 1 ? "daily " + distinct.iterator().next() : truncate(String.join(" | ", distinct), 80);
+    }
+
+    /**
+     * The whole week for the worker's closed-stop check. The worker takes it out of the row before
+     * the model reads it, so it costs no tokens.
+     */
+    private Map<String, List<String>> openWeek(Place place) {
+        Map<String, List<String>> hours = openHours(place.getOpenHours());
+        return hours.isEmpty() ? null : hours;
     }
 
     private String weeklyHours(String openHoursJson) {

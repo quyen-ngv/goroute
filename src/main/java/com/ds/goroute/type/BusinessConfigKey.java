@@ -16,8 +16,8 @@ public enum BusinessConfigKey {
     @Deprecated
     TRIP_FREE_CREATION_QUOTA("TRIP", "FREE_TRIP_QUOTA", 3, 0, 1000),
     FREE_TRIP_MEMORY_LIMIT("TRIP_MEMORY", "FREE_TRIP_MEMORY_LIMIT", 50, 1, 1000),
-    /** Sends the evening-before weather alert of a trip day to every member; beta users always get it. */
-    TRIP_WEATHER_ALERT_ENABLED("TRIP_WEATHER", "ALERT_ENABLED", false),
+    /** Sends the evening-before weather alert of a trip day to every member (on since V323); off leaves beta users. */
+    TRIP_WEATHER_ALERT_ENABLED("TRIP_WEATHER", "ALERT_ENABLED", true),
     /** Rain chance, in percent, from which that alert goes out even when no advisory is raised. */
     TRIP_WEATHER_ALERT_RAIN_PERCENT("TRIP_WEATHER", "ALERT_RAIN_PERCENT", 80, 50, 100),
     /** Trip document wallet (E02-S09) for everyone; beta users always have it. */

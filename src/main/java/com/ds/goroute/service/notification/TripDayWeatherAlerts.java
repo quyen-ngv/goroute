@@ -102,7 +102,7 @@ public class TripDayWeatherAlerts {
         return alerts;
     }
 
-    /** The members who get the alert: all of them once it is switched on, beta users before. */
+    /** The members who get the alert: all of them, or only beta users while the switch is off. */
     public Set<UUID> recipients(Set<UUID> members) {
         if (businessConfig.getBoolean(BusinessConfigKey.TRIP_WEATHER_ALERT_ENABLED)) {
             return members;

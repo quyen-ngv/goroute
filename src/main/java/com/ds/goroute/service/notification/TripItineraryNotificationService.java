@@ -39,6 +39,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.UUID;
 
@@ -51,6 +52,11 @@ public class TripItineraryNotificationService {
     static final LocalTime DEFAULT_TRIP_START_TIME = LocalTime.of(9, 0);
     /** A day's wrap-up (and the trip's end) goes out at 21:00, or after the last stop when that runs later. */
     static final LocalTime DAY_END_TIME = LocalTime.of(21, 0);
+    /** The day's plan goes out at 07:00, or {@link #DAY_PLAN_LEAD} before the first stop when that is earlier. */
+    static final LocalTime DAY_PLAN_TIME = LocalTime.of(7, 0);
+    static final Duration DAY_PLAN_LEAD = Duration.ofHours(1);
+    /** Stops named in that notification; the rest are counted. */
+    static final int DAY_PLAN_STOPS_NAMED = 3;
     static final Duration DEFAULT_ITEM_DURATION = Duration.ofHours(1);
     static final Duration DELIVERY_GRACE = Duration.ofMinutes(10);
     static final Duration UPCOMING_LEAD = Duration.ofMinutes(15);
@@ -113,11 +119,12 @@ public class TripItineraryNotificationService {
             return 0;
         }
 
+        List<DayPlan> dayPlans = buildDayPlans(trip, activities, items, zone);
         int delivered = 0;
         for (TripLeadReminder reminder : LEAD_REMINDERS) {
             ZonedDateTime reminderAt = tripStart.minus(reminder.lead());
             if (reminder.type() == NotificationType.TRIP_STARTS_IN_TWO_HOURS
-                    && hasItemPreparationAt(items, reminderAt)) {
+                    && (hasItemPreparationAt(items, reminderAt) || hasDayPlanAt(dayPlans, reminderAt))) {
                 continue;
             }
             delivered += dispatchToRecipients(
@@ -171,6 +178,7 @@ public class TripItineraryNotificationService {
             );
         }
 
+        delivered += dispatchDayPlans(trip, recipients, dayPlans, now);
         delivered += dispatchDayEnds(trip, recipients, items, zone, now);
         delivered += dispatchWeatherAlerts(trip, recipients, activities, zone, now);
 
@@ -237,6 +245,102 @@ public class TripItineraryNotificationService {
             }
         }
         return delivered;
+    }
+
+    /** One push in the morning of each itinerary day that has stops, opening that day of the trip. */
+    private int dispatchDayPlans(Trip trip, Set<UUID> recipients, List<DayPlan> dayPlans, Instant now) {
+        int delivered = 0;
+        for (DayPlan plan : dayPlans) {
+            if (!isDue(plan.sendAt(), now)) {
+                continue;
+            }
+            Map<String, Object> data = tripData(trip, "/trip/" + trip.getId() + "?day=" + plan.dayNumber());
+            data.put("dayNumber", plan.dayNumber());
+            data.put("stopsCount", plan.stops().size());
+            data.put("dayStops", dayStopsText(plan.stops()));
+            for (UUID recipientId : recipients) {
+                // Keyed by date, not time: moving the day's first stop must not send a second plan.
+                if (sendOnce(trip, recipientId, NotificationType.TRIP_DAY_PLAN, plan.sendAt(), data,
+                        trip.getId().toString(), plan.day().toString())) {
+                    delivered++;
+                }
+            }
+        }
+        return delivered;
+    }
+
+    /**
+     * The days of the trip that have stops picked as a place, timed or not. Bare transport legs
+     * and free-text items are left out, as in the other itinerary pushes.
+     */
+    private List<DayPlan> buildDayPlans(Trip trip,
+                                        List<Activity> activities,
+                                        List<ScheduledItem> items,
+                                        ZoneId zone) {
+        if (trip.getStartDate() == null || trip.getEndDate() == null) {
+            return List.of();
+        }
+        Map<Integer, List<Activity>> stopsByDay = new TreeMap<>();
+        for (Activity activity : activities) {
+            if (activity.getDayNumber() != null
+                    && activity.getDayNumber() >= 1
+                    && !Boolean.TRUE.equals(activity.getIsStartingPoint())
+                    && !isTransport(activity)
+                    && activity.getName() != null && !activity.getName().isBlank()
+                    && hasPlace(activity)) {
+                stopsByDay.computeIfAbsent(activity.getDayNumber(), day -> new ArrayList<>()).add(activity);
+            }
+        }
+
+        List<DayPlan> plans = new ArrayList<>();
+        stopsByDay.forEach((dayNumber, stops) -> {
+            LocalDate day = trip.getStartDate().plusDays(dayNumber - 1L);
+            if (day.isAfter(trip.getEndDate())) {
+                return;
+            }
+            stops.sort(Comparator
+                    .comparing(Activity::getStartTime, Comparator.nullsLast(Comparator.naturalOrder()))
+                    .thenComparing(Activity::getSortOrder, Comparator.nullsLast(Comparator.naturalOrder())));
+            plans.add(new DayPlan(day, dayNumber, resolveDayPlanTime(day, items, zone), List.copyOf(stops)));
+        });
+        return plans;
+    }
+
+    /** 07:00, or an hour before the day's first timed item when that is earlier, never the day before. */
+    private ZonedDateTime resolveDayPlanTime(LocalDate day, List<ScheduledItem> items, ZoneId zone) {
+        ZonedDateTime sendAt = ZonedDateTime.of(day, DAY_PLAN_TIME, zone);
+        for (ScheduledItem item : items) {
+            if (!item.startsAt().toLocalDate().equals(day)) {
+                continue;
+            }
+            ZonedDateTime beforeItem = item.startsAt().minus(DAY_PLAN_LEAD);
+            if (beforeItem.isBefore(sendAt)) {
+                sendAt = beforeItem;
+            }
+        }
+        ZonedDateTime midnight = day.atStartOfDay(zone);
+        return sendAt.isBefore(midnight) ? midnight : sendAt;
+    }
+
+    /** "08:00 Name · 10:30 Name · Name · +2", the same in every language. */
+    private static String dayStopsText(List<Activity> stops) {
+        List<String> parts = new ArrayList<>();
+        for (Activity stop : stops.subList(0, Math.min(DAY_PLAN_STOPS_NAMED, stops.size()))) {
+            String name = stop.getName().trim();
+            parts.add(stop.getStartTime() == null
+                    ? name
+                    : String.format(Locale.ROOT, "%02d:%02d %s",
+                            stop.getStartTime().getHour(), stop.getStartTime().getMinute(), name));
+        }
+        if (stops.size() > DAY_PLAN_STOPS_NAMED) {
+            parts.add("+" + (stops.size() - DAY_PLAN_STOPS_NAMED));
+        }
+        return String.join(" · ", parts);
+    }
+
+    private boolean hasDayPlanAt(List<DayPlan> dayPlans, ZonedDateTime scheduledAt) {
+        Instant target = scheduledAt.toInstant();
+        return dayPlans.stream().anyMatch(plan -> plan.sendAt().toInstant().equals(target));
     }
 
     /**
@@ -636,6 +740,10 @@ public class TripItineraryNotificationService {
     record ScheduledItem(Activity activity,
                          ZonedDateTime startsAt,
                          ZonedDateTime explicitEndsAt) {
+    }
+
+    /** The stops of one itinerary day and when its morning push goes out. */
+    private record DayPlan(LocalDate day, int dayNumber, ZonedDateTime sendAt, List<Activity> stops) {
     }
 
     private record TripLeadReminder(NotificationType type, Duration lead) {
