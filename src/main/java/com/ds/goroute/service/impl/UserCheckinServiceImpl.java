@@ -230,6 +230,16 @@ public class UserCheckinServiceImpl implements UserCheckinService {
     @Override
     @Transactional
     public UserCheckinResponse create(UUID userId, CreateUserCheckinRequest request) {
+        return create(userId, request, false);
+    }
+
+    @Override
+    @Transactional
+    public UserCheckinResponse createImported(UUID userId, CreateUserCheckinRequest request) {
+        return create(userId, request, true);
+    }
+
+    private UserCheckinResponse create(UUID userId, CreateUserCheckinRequest request, boolean imported) {
         requireFeatureEnabled();
 
         // A repeated submit of the same composition returns what it already produced.
@@ -243,8 +253,8 @@ public class UserCheckinServiceImpl implements UserCheckinService {
         List<CreateUserCheckinRequest.CheckinPhotoInput> photos = request.getPhotos();
         CheckinPhotoSource photoSource = resolvePhotoSource(photos);
         // The flag only hides the button in the app; refusing the upload here is what
-        // actually turns the feature off.
-        if (photoSource != CheckinPhotoSource.CAMERA && !isGalleryAllowed(userId)) {
+        // actually turns the feature off. An import is an operator's, not a plan's.
+        if (!imported && photoSource != CheckinPhotoSource.CAMERA && !isGalleryAllowed(userId)) {
             throw new BusinessException(ErrorConstant.CHECKIN_GALLERY_NOT_ALLOWED,
                     "Choosing photos from your library is not available on your plan right now.");
         }
@@ -277,6 +287,8 @@ public class UserCheckinServiceImpl implements UserCheckinService {
         }
 
         LocalDateTime now = LocalDateTime.now();
+        LocalDateTime visitedAt = resolveVisitedAt(request.getVisitedAt(), now);
+        LocalDateTime postedAt = imported ? visitedAt : now;
         UserCheckin checkin = UserCheckin.builder()
                 .id(UUID.randomUUID())
                 .userId(userId)
@@ -318,9 +330,9 @@ public class UserCheckinServiceImpl implements UserCheckinService {
                 .visibility(ContentVisibility.PUBLIC)
                 .idempotencyKey(request.getIdempotencyKey())
                 .isRemoved(false)
-                .visitedAt(resolveVisitedAt(request.getVisitedAt(), now))
-                .createdAt(now)
-                .updatedAt(now)
+                .visitedAt(visitedAt)
+                .createdAt(postedAt)
+                .updatedAt(postedAt)
                 .build();
 
         VerificationTarget eventVenue = eventVenueTarget(localEvent, place);
@@ -343,11 +355,21 @@ public class UserCheckinServiceImpl implements UserCheckinService {
         // The rating half of the rule. A catalogued place gets a real review now; an
         // uncatalogued one keeps the score on the check-in until the cluster is promoted,
         // where it becomes a review without the author having to do anything again.
-        if (checkin.hasRating() && checkin.hasCataloguePlace()) {
-            UUID reviewId = upsertReview(userId, checkin, reviewImageUrls(photos));
+        boolean keepsOwnReview = imported && checkin.hasCataloguePlace()
+                && reviewRepository.findByUserAndPlace(userId, checkin.getPlaceId()).isPresent();
+        if (checkin.hasRating() && checkin.hasCataloguePlace() && !keepsOwnReview) {
+            UUID reviewId = upsertReview(userId, checkin, reviewImageUrls(photos), postedAt);
             checkin.setReviewId(reviewId);
             checkinRepository.attachReview(checkin.getId(), reviewId);
             scoringService.recalculatePlaceScores(checkin.getPlaceId());
+        }
+
+        // An imported visit earns nothing and tells nobody; its place only counts it.
+        if (imported) {
+            if (checkin.hasCataloguePlace()) {
+                events.publishEvent(new PlaceUsageChangedEvent(Set.of(checkin.getPlaceId().toString())));
+            }
+            return toResponse(checkin, true, userId);
         }
 
         // Worked out here rather than only in the listener, so the response the author is looking
@@ -503,7 +525,7 @@ public class UserCheckinServiceImpl implements UserCheckinService {
         // edit. Asked before, it would still be listing the photo the author just removed
         // and would keep the file alive for a post that no longer has it.
         if (checkin.hasRating() && checkin.hasCataloguePlace()) {
-            checkin.setReviewId(upsertReview(userId, checkin, reviewImageUrls(photos)));
+            checkin.setReviewId(upsertReview(userId, checkin, reviewImageUrls(photos), LocalDateTime.now()));
         }
 
         // A photo taken off the visit is taken off it now. The orphan sweep is run by hand
@@ -794,9 +816,8 @@ public class UserCheckinServiceImpl implements UserCheckinService {
      * Never a second review: the table holds one per person per place, and revisiting
      * means changing your mind rather than holding two opinions.
      */
-    private UUID upsertReview(UUID userId, UserCheckin checkin, List<String> photoUrls) {
+    private UUID upsertReview(UUID userId, UserCheckin checkin, List<String> photoUrls, LocalDateTime now) {
         Optional<UserReview> existing = reviewRepository.findByUserAndPlace(userId, checkin.getPlaceId());
-        LocalDateTime now = LocalDateTime.now();
         String reviewPhotos = JsonUtils.toJson(photoUrls);
 
         if (existing.isPresent()) {

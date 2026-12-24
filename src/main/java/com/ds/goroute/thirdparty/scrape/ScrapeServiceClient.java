@@ -1,28 +1,42 @@
 package com.ds.goroute.thirdparty.scrape;
 
+import com.ds.goroute.dto.request.ImportPlaceRequest;
 import com.ds.goroute.dto.response.AdminPlaceImportMappingResponse;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.*;
+import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
+import org.springframework.web.client.RestClientException;
 import org.springframework.web.client.RestClientResponseException;
 import org.springframework.web.client.RestTemplate;
 import org.springframework.web.util.UriComponentsBuilder;
 
 import java.math.BigDecimal;
 import java.net.URI;
+import java.time.Duration;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
+import java.util.regex.Pattern;
 
 @Component
 @Slf4j
 public class ScrapeServiceClient {
 
+    private static final Pattern FEATURE_ID = Pattern.compile("0x[0-9a-f]{1,16}:0x[0-9a-f]{1,16}");
+    private static final Duration PROFILE_READ_TIMEOUT = Duration.ofMinutes(3);
+
     private final RestTemplate restTemplate;
+    private final RestTemplate profileRestTemplate;
 
     public ScrapeServiceClient(@Qualifier("scrapeRestTemplate") RestTemplate restTemplate) {
         this.restTemplate = restTemplate;
+        SimpleClientHttpRequestFactory profileRequests = new SimpleClientHttpRequestFactory();
+        profileRequests.setConnectTimeout(Duration.ofSeconds(10));
+        profileRequests.setReadTimeout(PROFILE_READ_TIMEOUT);
+        this.profileRestTemplate = new RestTemplate(profileRequests);
     }
 
 @Value("${scrape.service.base-url:http://google-maps-bot:8080}")
@@ -99,6 +113,73 @@ private String apiKey;
             log.warn("Google Maps place search failed: {}", e.getClass().getSimpleName());
             return null;
         }
+    }
+
+    /** What Google Maps shows now for one place; null when the scraper itself could not answer. */
+    public GooglePlaceRecordResponse googleRecord(String googlePlaceId, String dataId) {
+        try {
+            return restTemplate.postForEntity(baseUrl + "/api/v1/places/google-record",
+                    new HttpEntity<>(googlePlaceBody(googlePlaceId, dataId), jsonHeaders()),
+                    GooglePlaceRecordResponse.class).getBody();
+        } catch (RestClientException e) {
+            log.warn("Google record of {} not read: {}", googlePlaceId, e.getMessage());
+            return null;
+        }
+    }
+
+    /** The import body of one Google place, without reviews; null when it could not be read. */
+    public ImportPlaceRequest placeImportBody(String googlePlaceId, String dataId) {
+        try {
+            GooglePlaceImportBodyResponse body = restTemplate.postForEntity(
+                    baseUrl + "/api/v1/places/import-body",
+                    new HttpEntity<>(googlePlaceBody(googlePlaceId, dataId), jsonHeaders()),
+                    GooglePlaceImportBodyResponse.class).getBody();
+            return body == null ? null : body.place();
+        } catch (RestClientException e) {
+            log.warn("Import body of {} not read: {}", googlePlaceId, e.getMessage());
+            return null;
+        }
+    }
+
+    /**
+     * The newest reviews of a Google Maps profile, read by the scraper's browser: up to a minute,
+     * so it has a longer read timeout of its own.
+     *
+     * @throws RestClientException when the profile could not be read
+     */
+    public GoogleProfileReviewsResponse readProfileReviews(String profileUrl) {
+        return profileRestTemplate.postForEntity(baseUrl + "/api/v1/profile-reviews/read",
+                new HttpEntity<>(Map.of("url", profileUrl), jsonHeaders()),
+                GoogleProfileReviewsResponse.class).getBody();
+    }
+
+    /**
+     * Reviews in one answer saved from a person's own browser.
+     *
+     * @throws RestClientException when the text is not a review list or the scraper is away
+     */
+    public GoogleProfileReviewsResponse parseProfileReviews(String answer) {
+        return restTemplate.postForEntity(baseUrl + "/api/v1/profile-reviews/parse",
+                new HttpEntity<>(Map.of("answers", List.of(answer)), jsonHeaders()),
+                GoogleProfileReviewsResponse.class).getBody();
+    }
+
+    private static Map<String, Object> googlePlaceBody(String googlePlaceId, String dataId) {
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("placeId", googlePlaceId);
+        if (dataId != null && FEATURE_ID.matcher(dataId).matches()) {
+            body.put("dataId", dataId);
+        }
+        return body;
+    }
+
+    private HttpHeaders jsonHeaders() {
+        HttpHeaders headers = new HttpHeaders();
+        headers.setContentType(MediaType.APPLICATION_JSON);
+        if (apiKey != null && !apiKey.isBlank()) {
+            headers.set("X-API-Key", apiKey);
+        }
+        return headers;
     }
 
     public ScrapeJobTriggerResponse triggerContributionScrape(ScrapeContributionJobRequest request) {

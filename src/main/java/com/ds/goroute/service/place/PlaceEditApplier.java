@@ -219,6 +219,17 @@ public class PlaceEditApplier {
      * @param locale translation locale for NAME / DESCRIPTION
      */
     public void apply(PlaceEditField field, ObjectNode value, PlaceEditPlaceState state, String locale) {
+        write(field, value, state, locale);
+        if (field.locksOnApproval()) {
+            placeRepository.addLockedFields(state.place().getId(), List.of(field.name()));
+        }
+    }
+
+    /**
+     * {@link #apply} without the lock, for a value that came from Google itself: the re-scrape may
+     * go on updating it.
+     */
+    public void write(PlaceEditField field, ObjectNode value, PlaceEditPlaceState state, String locale) {
         Place place = state.place();
         UUID placeId = place.getId();
         TranslationLocale translationLocale = TranslationLocale.fromCode(locale).orElse(TranslationLocale.DEFAULT);
@@ -258,9 +269,6 @@ public class PlaceEditApplier {
             case PRICE_RANGE -> placeRepository.updatePriceRange(placeId, value.path("display").asText());
             case BUSINESS_STATUS -> applyBusinessStatus(value, place);
             case ATTRIBUTES -> applyAttributes(value, place);
-        }
-        if (field.locksOnApproval()) {
-            placeRepository.addLockedFields(placeId, List.of(field.name()));
         }
     }
 

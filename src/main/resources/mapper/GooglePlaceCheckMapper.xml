@@ -1,0 +1,80 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<mapper namespace="com.ds.goroute.mapper.GooglePlaceCheckMapper">
+
+    <resultMap id="CheckMap" type="com.ds.goroute.entity.GooglePlaceCheck">
+        <id property="placeId" column="place_id"/>
+        <result property="status" column="status" javaType="com.ds.goroute.type.GooglePlaceCheckStatus"/>
+        <result property="google" column="google"/>
+        <result property="changedFields" column="changed_fields"/>
+        <result property="checkedAt" column="checked_at"/>
+        <result property="appliedAt" column="applied_at"/>
+        <result property="appliedBy" column="applied_by"/>
+    </resultMap>
+
+    <sql id="columns">
+        place_id, status, google::text AS google, array_to_string(changed_fields, ',') AS changed_fields,
+        checked_at, applied_at, applied_by
+    </sql>
+
+    <insert id="upsert" parameterType="com.ds.goroute.entity.GooglePlaceCheck">
+        INSERT INTO google_place_checks (place_id, status, google, changed_fields, checked_at)
+        VALUES (#{placeId}, #{status}, CAST(#{google,jdbcType=VARCHAR} AS jsonb),
+                string_to_array(#{changedFields}, ',')::varchar[], #{checkedAt})
+        ON CONFLICT (place_id) DO UPDATE
+        SET status = EXCLUDED.status, google = EXCLUDED.google, changed_fields = EXCLUDED.changed_fields,
+            checked_at = EXCLUDED.checked_at
+    </insert>
+
+    <select id="findByPlaceId" resultMap="CheckMap">
+        SELECT <include refid="columns"/> FROM google_place_checks WHERE place_id = #{placeId}
+    </select>
+
+    <select id="lockByPlaceId" resultMap="CheckMap">
+        SELECT <include refid="columns"/> FROM google_place_checks WHERE place_id = #{placeId} FOR UPDATE
+    </select>
+
+    <sql id="filter">
+        <where>
+            <if test="status != null">status = #{status}</if>
+            <if test="field != null">AND #{field} = ANY(changed_fields)</if>
+        </where>
+    </sql>
+
+    <!-- idx_google_place_checks_status serves the filtered order. -->
+    <select id="findPage" resultMap="CheckMap">
+        SELECT <include refid="columns"/>
+        FROM google_place_checks
+        <include refid="filter"/>
+        ORDER BY checked_at DESC, place_id
+        LIMIT #{limit} OFFSET #{offset}
+    </select>
+
+    <select id="count" resultType="long">
+        SELECT COUNT(*) FROM google_place_checks <include refid="filter"/>
+    </select>
+
+    <update id="updateStatus">
+        UPDATE google_place_checks SET status = #{status} WHERE place_id = #{placeId}
+    </update>
+
+    <update id="markApplied">
+        UPDATE google_place_checks
+        SET status = #{status}, changed_fields = string_to_array(#{changedFields}, ',')::varchar[],
+            applied_at = NOW(), applied_by = #{appliedBy}
+        WHERE place_id = #{placeId}
+    </update>
+
+    <select id="findScanCandidates" resultType="java.util.UUID">
+        SELECT p.id
+        FROM places p
+        LEFT JOIN google_place_checks c ON c.place_id = p.id
+        WHERE p.visibility_status = 'ACTIVE'
+          AND p.place_id LIKE 'ChIJ%'
+          <if test="placeGroup != null">AND p.place_group = #{placeGroup}</if>
+        ORDER BY c.checked_at ASC NULLS FIRST, p.review_count DESC NULLS LAST, p.id
+        LIMIT #{limit}
+    </select>
+</mapper>

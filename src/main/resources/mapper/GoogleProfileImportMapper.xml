@@ -1,0 +1,190 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<mapper namespace="com.ds.goroute.mapper.GoogleProfileImportMapper">
+
+    <resultMap id="ImportMap" type="com.ds.goroute.entity.GoogleProfileImport">
+        <id property="id" column="id"/>
+        <result property="userId" column="user_id"/>
+        <result property="profileUrl" column="profile_url"/>
+        <result property="contributorId" column="contributor_id"/>
+        <result property="profileName" column="profile_name"/>
+        <result property="profileReviewCount" column="profile_review_count"/>
+        <result property="status" column="status" javaType="com.ds.goroute.type.GoogleProfileImportStatus"/>
+        <result property="error" column="error"/>
+        <result property="ownerConsent" column="owner_consent"/>
+        <result property="createdBy" column="created_by"/>
+        <result property="createdAt" column="created_at"/>
+        <result property="updatedAt" column="updated_at"/>
+        <result property="username" column="username"/>
+        <result property="userFullName" column="user_full_name"/>
+        <result property="userAvatarUrl" column="user_avatar_url"/>
+        <result property="itemCount" column="item_count"/>
+        <result property="usableCount" column="usable_count"/>
+        <result property="queuedCount" column="queued_count"/>
+        <result property="doneCount" column="done_count"/>
+        <result property="failedCount" column="failed_count"/>
+    </resultMap>
+
+    <resultMap id="ItemMap" type="com.ds.goroute.entity.GoogleProfileImportItem">
+        <id property="id" column="id"/>
+        <result property="importId" column="import_id"/>
+        <result property="googleReviewId" column="google_review_id"/>
+        <result property="googlePlaceId" column="google_place_id"/>
+        <result property="googleDataId" column="google_data_id"/>
+        <result property="googleMapsUrl" column="google_maps_url"/>
+        <result property="placeName" column="place_name"/>
+        <result property="address" column="address"/>
+        <result property="latitude" column="latitude"/>
+        <result property="longitude" column="longitude"/>
+        <result property="kind" column="kind" javaType="com.ds.goroute.type.GoogleProfileItemKind"/>
+        <result property="categories" column="categories"/>
+        <result property="placeReviewCount" column="place_review_count"/>
+        <result property="rating" column="rating"/>
+        <result property="caption" column="caption"/>
+        <result property="photos" column="photos"/>
+        <result property="visitedAt" column="visited_at"/>
+        <result property="skipReason" column="skip_reason"/>
+        <result property="status" column="status" javaType="com.ds.goroute.type.GoogleProfileItemStatus"/>
+        <result property="error" column="error"/>
+        <result property="placeId" column="place_id"/>
+        <result property="checkinId" column="checkin_id"/>
+    </resultMap>
+
+    <sql id="importSelect">
+        SELECT i.id, i.user_id, i.profile_url, i.contributor_id, i.profile_name, i.profile_review_count,
+               i.status, i.error, i.owner_consent, i.created_by, i.created_at, i.updated_at,
+               u.username, u.full_name AS user_full_name, u.avatar_url AS user_avatar_url,
+               COALESCE(n.item_count, 0) AS item_count, COALESCE(n.usable_count, 0) AS usable_count,
+               COALESCE(n.queued_count, 0) AS queued_count, COALESCE(n.done_count, 0) AS done_count,
+               COALESCE(n.failed_count, 0) AS failed_count
+        FROM google_profile_imports i
+        LEFT JOIN users u ON u.id = i.user_id
+        LEFT JOIN LATERAL (
+            SELECT COUNT(*) AS item_count,
+                   COUNT(*) FILTER (WHERE t.skip_reason IS NULL) AS usable_count,
+                   COUNT(*) FILTER (WHERE t.status = 'QUEUED') AS queued_count,
+                   COUNT(*) FILTER (WHERE t.status = 'DONE') AS done_count,
+                   COUNT(*) FILTER (WHERE t.status = 'FAILED') AS failed_count
+            FROM google_profile_import_items t
+            WHERE t.import_id = i.id
+        ) n ON TRUE
+    </sql>
+
+    <insert id="insert" parameterType="com.ds.goroute.entity.GoogleProfileImport">
+        INSERT INTO google_profile_imports (id, user_id, profile_url, status, owner_consent, created_by,
+                                            created_at, updated_at)
+        VALUES (#{id}, #{userId}, #{profileUrl,jdbcType=VARCHAR}, #{status}, #{ownerConsent}, #{createdBy},
+                #{createdAt}, #{updatedAt})
+    </insert>
+
+    <update id="update" parameterType="com.ds.goroute.entity.GoogleProfileImport">
+        UPDATE google_profile_imports
+        SET profile_url = #{profileUrl,jdbcType=VARCHAR}, contributor_id = #{contributorId,jdbcType=VARCHAR},
+            profile_name = #{profileName,jdbcType=VARCHAR},
+            profile_review_count = #{profileReviewCount,jdbcType=INTEGER},
+            status = #{status}, error = #{error,jdbcType=VARCHAR}, owner_consent = #{ownerConsent},
+            updated_at = NOW()
+        WHERE id = #{id}
+    </update>
+
+    <select id="findById" resultMap="ImportMap">
+        <include refid="importSelect"/> WHERE i.id = #{id}
+    </select>
+
+    <select id="findByUserId" resultMap="ImportMap">
+        <include refid="importSelect"/> WHERE i.user_id = #{userId}
+    </select>
+
+    <select id="findPage" resultMap="ImportMap">
+        <include refid="importSelect"/>
+        ORDER BY i.created_at DESC, i.id
+        LIMIT #{limit} OFFSET #{offset}
+    </select>
+
+    <select id="count" resultType="long">SELECT COUNT(*) FROM google_profile_imports</select>
+
+    <delete id="delete">DELETE FROM google_profile_imports WHERE id = #{id}</delete>
+
+    <delete id="deleteItems">DELETE FROM google_profile_import_items WHERE import_id = #{importId}</delete>
+
+    <insert id="insertItem" parameterType="com.ds.goroute.entity.GoogleProfileImportItem">
+        INSERT INTO google_profile_import_items (
+            id, import_id, google_review_id, google_place_id, google_data_id, google_maps_url, place_name, address,
+            latitude, longitude, kind, categories, place_review_count, rating, caption, photos, visited_at,
+            skip_reason, status
+        ) VALUES (
+            #{id}, #{importId}, #{googleReviewId}, #{googlePlaceId,jdbcType=VARCHAR},
+            #{googleDataId,jdbcType=VARCHAR}, #{googleMapsUrl,jdbcType=VARCHAR}, #{placeName},
+            #{address,jdbcType=VARCHAR}, #{latitude,jdbcType=NUMERIC}, #{longitude,jdbcType=NUMERIC}, #{kind},
+            CAST(#{categories} AS jsonb), #{placeReviewCount,jdbcType=INTEGER}, #{rating,jdbcType=SMALLINT},
+            #{caption,jdbcType=VARCHAR}, CAST(#{photos} AS jsonb), #{visitedAt,jdbcType=TIMESTAMP},
+            #{skipReason,jdbcType=VARCHAR}, #{status}
+        )
+        <!-- Google's photo links expire within weeks: reading the profile again renews them. -->
+        ON CONFLICT (import_id, google_review_id) DO UPDATE SET photos = EXCLUDED.photos, updated_at = NOW()
+        WHERE google_profile_import_items.status IN ('NEW', 'FAILED')
+    </insert>
+
+    <sql id="itemColumns">
+        id, import_id, google_review_id, google_place_id, google_data_id, google_maps_url, place_name, address,
+        latitude, longitude, kind, categories::text AS categories, place_review_count, rating, caption,
+        photos::text AS photos, visited_at, skip_reason, status, error, place_id, checkin_id
+    </sql>
+
+    <sql id="itemFilter">
+        WHERE import_id = #{importId}
+        <if test="kind != null">AND kind = #{kind}</if>
+        <if test="status != null">AND status = #{status}</if>
+        <if test="usable != null and usable">AND skip_reason IS NULL</if>
+        <if test="usable != null and !usable">AND skip_reason IS NOT NULL</if>
+    </sql>
+
+    <select id="findItems" resultMap="ItemMap">
+        SELECT <include refid="itemColumns"/>
+        FROM google_profile_import_items
+        <include refid="itemFilter"/>
+        ORDER BY visited_at DESC NULLS LAST, id
+        LIMIT #{limit} OFFSET #{offset}
+    </select>
+
+    <select id="countItems" resultType="long">
+        SELECT COUNT(*) FROM google_profile_import_items <include refid="itemFilter"/>
+    </select>
+
+    <update id="queueItems">
+        UPDATE google_profile_import_items
+        SET status = 'QUEUED', error = NULL, updated_at = NOW()
+        WHERE import_id = #{importId} AND status IN ('NEW', 'FAILED')
+          AND photos &lt;&gt; '[]'::jsonb AND COALESCE(skip_reason, '') NOT IN ('TOO_OLD', 'NO_LOCATION')
+          AND id IN <foreach collection="itemIds" item="itemId" open="(" separator="," close=")">#{itemId}</foreach>
+    </update>
+
+    <select id="findNextQueued" resultMap="ItemMap">
+        SELECT <include refid="itemColumns"/>
+        FROM google_profile_import_items
+        WHERE import_id = #{importId} AND status = 'QUEUED'
+        ORDER BY visited_at ASC NULLS LAST, id
+        LIMIT 1
+    </select>
+
+    <update id="finishItem">
+        UPDATE google_profile_import_items
+        SET status = #{status}, error = #{error,jdbcType=VARCHAR}, place_id = #{placeId},
+            checkin_id = #{checkinId}, updated_at = NOW()
+        WHERE id = #{id}
+    </update>
+
+    <update id="unqueue">
+        UPDATE google_profile_import_items
+        SET status = 'NEW', updated_at = NOW()
+        WHERE status = 'QUEUED'
+        <if test="importId != null">AND import_id = #{importId}</if>
+    </update>
+
+    <update id="failInterruptedReads">
+        UPDATE google_profile_imports SET status = 'READ_FAILED', error = #{error}, updated_at = NOW()
+        WHERE status = 'READING'
+    </update>
+</mapper>

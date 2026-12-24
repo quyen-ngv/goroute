@@ -434,6 +434,11 @@ public class PlaceRepositoryImpl implements PlaceRepository {
     }
 
     @Override
+    public void updateTitle(UUID id, String title) {
+        placeMapper.updateTitle(id, title);
+    }
+
+    @Override
     public void updateWebsite(UUID id, String website) {
         placeMapper.updateWebsite(id, website);
     }

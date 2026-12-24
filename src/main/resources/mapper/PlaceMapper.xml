@@ -234,6 +234,10 @@
         UPDATE places SET phone = #{phone,jdbcType=VARCHAR}, updated_at = NOW() WHERE id = #{id}
     </update>
 
+    <update id="updateTitle">
+        UPDATE places SET title = #{title}, updated_at = NOW() WHERE id = #{id}
+    </update>
+
     <update id="updateWebsite">
         UPDATE places SET website = #{website,jdbcType=VARCHAR}, updated_at = NOW() WHERE id = #{id}
     </update>

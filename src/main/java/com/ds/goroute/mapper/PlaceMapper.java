@@ -199,6 +199,8 @@ public interface PlaceMapper {
 
     int updatePhone(@Param("id") UUID id, @Param("phone") String phone);
 
+    int updateTitle(@Param("id") UUID id, @Param("title") String title);
+
     int updateWebsite(@Param("id") UUID id, @Param("website") String website);
 
     int updatePriceRange(@Param("id") UUID id, @Param("priceRange") String priceRange);

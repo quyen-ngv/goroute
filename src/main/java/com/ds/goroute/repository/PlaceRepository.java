@@ -217,6 +217,9 @@ public interface PlaceRepository {
 
     void updatePhone(UUID id, String phone);
 
+    /** The row's own name (Google's English one), under the translations. */
+    void updateTitle(UUID id, String title);
+
     void updateWebsite(UUID id, String website);
 
     void updatePriceRange(UUID id, String priceRange);

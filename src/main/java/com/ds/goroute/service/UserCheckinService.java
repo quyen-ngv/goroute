@@ -48,6 +48,13 @@ public interface UserCheckinService {
     UserCheckinResponse create(UUID userId, CreateUserCheckinRequest request);
 
     /**
+     * Creates a check-in of a visit that already happened and was written up elsewhere (a Google Maps
+     * review). Dated on the visit, so it takes its place in the feed's past instead of the top; no
+     * Stars, no passport stamp and no push to followers. A review the author already has here is kept.
+     */
+    UserCheckinResponse createImported(UUID userId, CreateUserCheckinRequest request);
+
+    /**
      * Stores the one video of a check-in about to be posted. Refused when video check-ins are
      * not open to this user, or when the file's header says it runs past
      * {@code CHECKIN.MAX_VIDEO_SECONDS}.

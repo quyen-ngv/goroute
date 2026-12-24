@@ -77,13 +77,14 @@
             checkin_lat, checkin_lng, checkin_accuracy_m, location_verified,
             overall_rating, food_rating, price_rating, ambiance_rating, service_rating,
             location_rating, cleanliness_rating, facilities_rating,
-            text, photos, weight, helpful_votes, unhelpful_votes
+            text, photos, weight, helpful_votes, unhelpful_votes, created_at, updated_at
         ) VALUES (
             #{id}, #{userId}, #{placeId}, #{activityBookingId}, #{tripId}, #{hotelBookingId}, #{activityOrderId},
             #{checkinLat}, #{checkinLng}, #{checkinAccuracy}, #{locationVerified},
             #{overallRating}, #{foodRating}, #{priceRating}, #{ambianceRating}, #{serviceRating},
             #{locationRating}, #{cleanlinessRating}, #{facilitiesRating},
-            #{text}, NULL, #{weight}, #{helpfulVotes}, #{unhelpfulVotes}
+            #{text}, NULL, #{weight}, #{helpfulVotes}, #{unhelpfulVotes},
+            COALESCE(#{createdAt,jdbcType=TIMESTAMP}, NOW()), COALESCE(#{updatedAt,jdbcType=TIMESTAMP}, NOW())
         )
     </insert>
 
