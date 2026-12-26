@@ -134,7 +134,9 @@ public class MapSearchService {
         int limit = clamp(query.limit() == null ? AUTOCOMPLETE_DEFAULT_LIMIT : query.limit(), 1, 10);
         String language = language(query.language());
         String normalized = MapText.normalize(input);
-        String cacheKey = MapText.key(areasOnly ? "AUTOCOMPLETE_AREA" : "AUTOCOMPLETE",
+        VietnameseKind kind = areasOnly ? null : VietnameseKind.of(input);
+        // Its own key: answers kept before the kind was translated are the wrong places.
+        String cacheKey = MapText.key(areasOnly ? "AUTOCOMPLETE_AREA" : kind == null ? "AUTOCOMPLETE" : "AUTOCOMPLETE_KIND",
                 normalized.isEmpty() ? input.toLowerCase(Locale.ROOT) : normalized,
                 round(latitude, 2), round(longitude, 2), radiusKm, limit, language);
 
@@ -159,9 +161,9 @@ public class MapSearchService {
         }
         try {
             int asked = radiusKm == null ? limit : 10;
-            List<MapPlaceCacheEntry> places = MapboxResults.clean(
-                    MapboxResults.places(mapbox.forward(input, latitude, longitude, language, asked), this::area),
-                    language);
+            List<MapPlaceCacheEntry> places = kind == null
+                    ? mapboxPlaces(input, latitude, longitude, language, asked)
+                    : placesOfKind(kind, input, latitude, longitude, language);
             if (radiusKm != null) {
                 double maxMeters = radiusKm * 1000.0;
                 places = places.stream()
@@ -182,6 +184,37 @@ public class MapSearchService {
             }
             return picked.isEmpty() ? upstreamError() : json(shape.autocomplete(picked));
         }
+    }
+
+    private List<MapPlaceCacheEntry> mapboxPlaces(String text, Double latitude, Double longitude,
+                                                  String language, int limit) {
+        return MapboxResults.clean(
+                MapboxResults.places(mapbox.forward(text, latitude, longitude, language, limit), this::area), language);
+    }
+
+    /**
+     * A search opening with a Vietnamese word for the kind of place ({@link VietnameseKind}): as
+     * typed in Vietnam or without a point, in English abroad; the other wording is a second
+     * billed call, made only when no result has the name.
+     */
+    private List<MapPlaceCacheEntry> placesOfKind(VietnameseKind kind, String input, Double latitude,
+                                                  Double longitude, String language) {
+        boolean abroad = latitude != null && longitude != null && !inVietnam(latitude, longitude);
+        String first = abroad ? kind.inEnglish() : input;
+        String second = abroad ? input : kind.inEnglish();
+        // Ten cost the same as five, and the place itself may stand behind the hotels named after it.
+        List<MapPlaceCacheEntry> places = mapboxPlaces(first, latitude, longitude, language, 10);
+        if (!kind.answeredBy(places) && budget.tryAcquire(MapBillingApi.SEARCH).allowed()) {
+            try {
+                List<MapPlaceCacheEntry> others = mapboxPlaces(second, latitude, longitude, language, 10);
+                if (places.isEmpty() || kind.answeredBy(others)) {
+                    places = others;
+                }
+            } catch (MapboxException exception) {
+                log.warn("Mapbox autocomplete failed on the second wording ({})", exception.getMessage());
+            }
+        }
+        return kind.kindFirst(places);
     }
 
     /**

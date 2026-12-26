@@ -114,10 +114,50 @@ class MapSearchServiceTest {
 
         assertThat(answer.path("predictions")).hasSize(2);
         assertThat(answer.path("predictions").get(0).path("place_id").asText()).isEqualTo("mapbox:bentthanh1");
-        verify(mapbox).forward("chợ bến", 10.77, 106.69, "vi", 5);
+        verify(mapbox).forward("chợ bến", 10.77, 106.69, "vi", 10);
         verify(cache).upsertPlace(org.mockito.ArgumentMatchers.argThat(place -> "bentthanh1".equals(place.getProviderPlaceId())
                 && "vi".equals(place.getLanguage())));
         verify(cache).upsertResponse(anyString(), eq("AUTOCOMPLETE"), eq("MAPBOX"), anyString(), any());
+    }
+
+    private JsonNode features(String... namesAndCategories) throws Exception {
+        StringBuilder features = new StringBuilder();
+        for (int i = 0; i < namesAndCategories.length; i += 2) {
+            features.append(i == 0 ? "" : ",").append("""
+                    {"geometry":{"coordinates":[100.75,13.69]},"properties":{"name":"%s","mapbox_id":"k%d",
+                      "feature_type":"poi","poi_category":["%s"],"place_formatted":"undefined, Bang Phli, Thái Lan"}}"""
+                    .formatted(namesAndCategories[i], i, namesAndCategories[i + 1]));
+        }
+        return objectMapper.readTree("{\"features\":[" + features + "]}");
+    }
+
+    @Test
+    @DisplayName("abroad, \"Sân bay X\" is asked as \"X airport\", airports first")
+    void kindInEnglishAbroad() throws Exception {
+        when(mapbox.forward(eq("suvanabhumi airport"), any(), any(), any(), anyInt()))
+                .thenReturn(features("Miracle Suvarnabhumi Hotel", "khách sạn", "Suvarnabhumi Airport", "sân bay"));
+
+        JsonNode predictions = body(service.autocomplete(user, query("Sân bay suvanabhumi", "13.75,100.5", null)))
+                .path("predictions");
+
+        assertThat(predictions.get(0).path("description").asText())
+                .isEqualTo("Suvarnabhumi Airport, Bang Phli, Thái Lan");
+        verify(mapbox, org.mockito.Mockito.times(1)).forward(anyString(), any(), any(), any(), anyInt());
+    }
+
+    @Test
+    @DisplayName("in Vietnam the typed words go first, English only when no result has the name")
+    void kindInEnglishAfterAMiss() throws Exception {
+        when(mapbox.forward(eq("sân bay suvarnabhumi"), any(), any(), any(), anyInt()))
+                .thenReturn(features("Bay Sokak", "street"));
+        when(mapbox.forward(eq("suvarnabhumi airport"), any(), any(), any(), anyInt()))
+                .thenReturn(features("Suvarnabhumi Airport", "sân bay"));
+
+        JsonNode missed = body(service.autocomplete(user, query("sân bay suvarnabhumi", "21.02,105.85", null)));
+        service.autocomplete(user, query("chợ Bến Thành", "10.77,106.69", null));
+
+        assertThat(missed.path("predictions").get(0).path("description").asText()).startsWith("Suvarnabhumi Airport");
+        verify(mapbox, never()).forward(eq("Bến Thành market"), any(), any(), any(), anyInt());
     }
 
     @Test

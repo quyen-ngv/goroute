@@ -133,11 +133,12 @@ public final class MapboxResults {
 
     private static String address(JsonNode properties, String name) {
         String full = text(properties, "full_address");
-        if (full != null) {
-            return full;
+        if (full == null) {
+            String formatted = text(properties, "place_formatted");
+            full = formatted == null ? null : name + ", " + formatted;
         }
-        String formatted = text(properties, "place_formatted");
-        return formatted == null ? null : name + ", " + formatted;
+        // Mapbox writes the word where it has no value: "999, undefined, Bang Phli, 10540, Thái Lan".
+        return full == null ? null : full.replace("undefined, ", "");
     }
 
     /**
