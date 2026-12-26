@@ -89,6 +89,8 @@ public final class MediaAssetResponseMapper {
                             .uploaderAvatarUrl(uploader == null ? null : uploader.getAvatarUrl())
                             .activityId(asset.getActivityId())
                             .activityName(activityName)
+                            .width(asset.getWidth())
+                            .height(asset.getHeight())
                             .build()));
         }
         return images;

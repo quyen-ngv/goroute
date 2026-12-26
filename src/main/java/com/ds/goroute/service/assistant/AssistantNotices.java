@@ -69,6 +69,16 @@ final class AssistantNotices {
                 + " is ready. Mention @Pengoo whenever you want food or sightseeing ideas, or help with the plan!";
     }
 
+    /** The first questions of a trip chat: none names "today", since the trip has rarely started. */
+    static List<String> tripSuggestions(String language, String tripName, String destination) {
+        String where = destination == null || destination.isBlank() ? tripName : destination;
+        return isVietnamese(language)
+                ? List.of("Xem giúp lịch trình này còn thiếu gì?", "Ăn gì ngon ở " + where + "?",
+                        "Cần chuẩn bị gì cho chuyến này?")
+                : List.of("What is this plan still missing?", "What should we eat in " + where + "?",
+                        "What should we prepare for this trip?");
+    }
+
     static String directIntro(String language) {
         return isVietnamese(language)
                 ? "Chào bạn, mình là Pengoo 🐧 — bạn đồng hành du lịch của bạn. Hỏi mình về địa điểm, món ngon, thời tiết hay chuyến đi của bạn nhé!"

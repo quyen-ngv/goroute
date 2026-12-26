@@ -66,6 +66,22 @@ public interface PlaceRepository {
                                              List<String> placeGroups, int days, boolean excludeAiTrips,
                                              boolean includePromoted, int limit);
 
+    /**
+     * {@link #findTrendingUsage} for the AI trip planner: counted in people (distinct trip owners,
+     * distinct check-in users), only places two different people used in the window, without
+     * trips an AI job or a Pengoo card created, and without promotions.
+     */
+    List<PlaceTrendingRow> findTrendingByTravellers(BigDecimal latitude, BigDecimal longitude,
+                                                    BigDecimal radiusMeters, List<String> placeGroups,
+                                                    int days, int limit);
+
+    /**
+     * The use {@link #findTrendingByTravellers} counts, for the given places wherever they are and
+     * from one person up. {@code tripCount} is people who planned the place, {@code checkinCount}
+     * people who checked in there; a place nobody used is absent.
+     */
+    List<PlaceTrendingRow> findTravellerUse(Collection<UUID> ids, int days);
+
     /** Promotes the place for {@code days} days from now; {@code days == null} ends the promotion. False when no such place. */
     boolean updatePromotion(UUID id, Integer days, int priority);
 

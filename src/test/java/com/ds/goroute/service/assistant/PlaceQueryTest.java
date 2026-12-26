@@ -1,6 +1,8 @@
 package com.ds.goroute.service.assistant;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 import java.util.List;
 
@@ -82,5 +84,62 @@ class PlaceQueryTest {
         assertThat(query.words()).isEqualTo("cộng");
         assertThat(query.subTypes()).isNull();
         assertThat(query.groups()).isNull();
+    }
+
+    /** Names the search used to cut to a fragment (prod 2026-12). */
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+            "Đại Nội | đại nội",
+            "Cầu Đất | cầu đất",
+            "Trà Sư | trà sư",
+            "rừng tràm Trà Sư | tràm trà sư",
+            "Óc Eo | óc eo",
+            "Nhà thờ Lớn | nhà thờ lớn",
+            "Chill'n House | chill'n house",
+            "cầu Rồng | cầu rồng",
+            "Hải Sản Bé Mặn | hải sản bé mặn",
+    })
+    void aProperNameIsKeptWhole(String asked, String words) {
+        PlaceQuery query = PlaceQuery.of(asked, null, null);
+
+        assertThat(query.words()).isEqualTo(words);
+    }
+
+    @Test
+    void aNameHoldingAKindWordGetsNoTypeFromIt() {
+        assertThat(PlaceQuery.of("Trà Sư", null, null).subTypes()).isNull();
+        assertThat(PlaceQuery.of("Óc Eo", null, null).subTypes()).isNull();
+        assertThat(PlaceQuery.of("Cầu Đất", null, "sight").groups()).containsExactly("ATTRACTIONS");
+    }
+
+    /** Kind-only and vibe-only requests still become a type filter with no name words. */
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+            "quán cà phê yên tĩnh | CAFE",
+            "quan ca phe yen tinh | CAFE",
+            "cafe | CAFE",
+            "trà sữa gần đây | TEA",
+            "quán ốc ngon | SEAFOOD",
+            "hai san | SEAFOOD",
+            "bảo tàng | MUSEUM",
+            "chùa đẹp | SPIRITUAL",
+            "bãi biển đẹp | BEACH",
+            "chợ đêm | MARKET",
+            "rooftop bar | BAR",
+            "nhà thờ | SPIRITUAL",
+    })
+    void aKindAloneIsStillATypeFilter(String asked, String subType) {
+        PlaceQuery query = PlaceQuery.of(asked, null, null);
+
+        assertThat(query.words()).isNull();
+        assertThat(query.subTypes()).containsExactly(subType);
+    }
+
+    @Test
+    void aTypeFromTheModelKeepsOtherKindWordsInTheName() {
+        PlaceQuery query = PlaceQuery.of("chùa cầu", List.of("HERITAGE"), "sight");
+
+        assertThat(query.words()).isEqualTo("chùa cầu");
+        assertThat(query.subTypes()).containsExactly("HERITAGE");
     }
 }

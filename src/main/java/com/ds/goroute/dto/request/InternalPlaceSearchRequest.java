@@ -12,7 +12,7 @@ import lombok.NoArgsConstructor;
 
 import java.util.List;
 
-/** Scrape worker request: find a place by free text in the catalogue, then through Mapbox. */
+/** Scrape worker request: find a place by free text in the catalogue, then on Google Maps, then through Mapbox. */
 @Data
 @Builder
 @NoArgsConstructor
@@ -39,6 +39,17 @@ public class InternalPlaceSearchRequest {
      */
     @Size(max = 5)
     private List<@Size(max = 120) String> areaHints;
+
+    /**
+     * The street address the source shows for the spot ("27/44 Yersin"). A found place on another
+     * street is not the place meant; one at the same house number is, under a slightly other name.
+     */
+    @Size(max = 300)
+    private String address;
+
+    /** Other names the source uses for the spot; a found place may carry any of them. */
+    @Size(max = 5)
+    private List<@Size(max = 300) String> aliases;
 
     /** Asks the map provider straight away: a retry after the catalogue's answer did not convince. */
     private Boolean skipCatalog;

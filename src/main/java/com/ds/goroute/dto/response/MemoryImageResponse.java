@@ -89,7 +89,7 @@ public class MemoryImageResponse {
     private String filterKey;
     private String frameKey;
 
-    /** Pixel size as shown (V311); set by check-in photos the app measured, null otherwise. */
+    /** Pixel size as shown (V311): measured by the app or by MediaDimensionJob; null until then. */
     private Integer width;
     private Integer height;
 }

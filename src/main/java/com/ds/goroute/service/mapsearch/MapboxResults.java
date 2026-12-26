@@ -19,6 +19,11 @@ public final class MapboxResults {
 
     /** Two results with the same name closer than this are one place listed twice. */
     static final double DUPLICATE_RADIUS_M = 30;
+    /** Width of {@code map_place_cache.provider_place_id}. */
+    private static final int MAX_STORED_ID = 255;
+    /** Width of {@code map_place_cache.website}. */
+    private static final int MAX_WEBSITE = 500;
+    private static final String HASHED_ID_PREFIX = "sha256-";
     private static final Set<String> CJK_LANGUAGES = Set.of("ja", "ko", "zh");
     /** Feature types that sit at one spot; a ward lookup on a city or province would name its centre. */
     private static final Set<String> POINT_TYPES = Set.of("poi", "address", "street");
@@ -60,6 +65,21 @@ public final class MapboxResults {
         return places;
     }
 
+    /**
+     * The ID a place is cached and handed to clients under. Mapbox IDs of streets run to about
+     * 2,900 characters, too long for every column that stores a place ID (and for a Postgres
+     * index entry), so those become a fixed-length hash. Shorter IDs, and hashes, stay as they are.
+     */
+    public static String shortId(String mapboxId) {
+        return mapboxId == null || mapboxId.length() <= MAX_STORED_ID
+                ? mapboxId : HASHED_ID_PREFIX + MapText.key(mapboxId);
+    }
+
+    /** Whether {@link #shortId} made this ID; Mapbox does not know it, only our cache does. */
+    public static boolean isHashedId(String id) {
+        return id != null && id.startsWith(HASHED_ID_PREFIX);
+    }
+
     /** One feature as a cache row; null when it lacks an ID, a name or a position. */
     public static MapPlaceCacheEntry place(JsonNode feature) {
         return place(feature, null);
@@ -67,7 +87,7 @@ public final class MapboxResults {
 
     private static MapPlaceCacheEntry place(JsonNode feature, AreaLookup areas) {
         JsonNode properties = feature.path("properties");
-        String id = text(properties, "mapbox_id");
+        String id = shortId(text(properties, "mapbox_id"));
         String name = text(properties, "name");
         Double latitude = number(properties.path("coordinates"), "latitude");
         Double longitude = number(properties.path("coordinates"), "longitude");
@@ -93,7 +113,7 @@ public final class MapboxResults {
                 .longitude(longitude)
                 .categories(categories(properties))
                 .phone(text(properties.path("metadata"), "phone"))
-                .website(text(properties.path("metadata"), "website"))
+                .website(website(properties))
                 .countryCode(countryCode)
                 .pickedCount(0)
                 .build();
@@ -220,6 +240,12 @@ public final class MapboxResults {
             return truncate(String.join(", ", names), 500);
         }
         return text(properties, "feature_type");
+    }
+
+    /** A link longer than its column is dropped: cut short it leads nowhere, whole it fails the write. */
+    private static String website(JsonNode properties) {
+        String website = text(properties.path("metadata"), "website");
+        return website == null || website.length() > MAX_WEBSITE ? null : website;
     }
 
     private static String text(JsonNode node, String field) {

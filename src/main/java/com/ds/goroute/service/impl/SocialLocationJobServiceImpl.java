@@ -58,6 +58,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
 import java.util.function.Supplier;
+import java.util.function.UnaryOperator;
 import java.util.UUID;
 import java.time.LocalDate;
 import java.net.URI;
@@ -68,7 +69,7 @@ import java.util.Locale;
 @Slf4j
 public class SocialLocationJobServiceImpl implements SocialLocationJobService {
 
-    private static final String CURRENT_CANDIDATE_POLICY = "AI_EVIDENCE_JUDGE_V3";
+    private static final String CURRENT_CANDIDATE_POLICY = "AI_EVIDENCE_JUDGE_V4";
 
     /** error_details marker for a trigger call that was accepted but never answered. */
     private static final String DISPATCH_OUTCOME_UNVERIFIED = "UNVERIFIED";
@@ -97,6 +98,9 @@ public class SocialLocationJobServiceImpl implements SocialLocationJobService {
      */
     private volatile TransactionTemplate transactionTemplate;
 
+    /** Where a TikTok short link leads; replaced in tests, which must not call TikTok. */
+    UnaryOperator<String> shortLinkTarget = SocialLocationSourceKey::followShortLink;
+
     @Value("${goroute.internal.public-base-url:http://goroute-app:8080}")
     private String internalBaseUrl;
 
@@ -124,17 +128,19 @@ public class SocialLocationJobServiceImpl implements SocialLocationJobService {
     @Transactional
     public SocialLocationJobResponse create(UUID userId, CreateSocialLocationJobRequest request) {
         String sourceUrl = request.getUrl().trim();
+        String platform = platformFromUrl(sourceUrl);
+        // Before the locks: a short link is followed over the network.
+        String sourceKey = "unknown".equals(platform)
+                ? null : SocialLocationSourceKey.canonical(sourceUrl, shortLinkTarget);
         jobMapper.lockUserSubmission(userId);
         jobMapper.lockSubmissionQueue();
         enforceRestriction(userId, sourceUrl);
-        String platform = platformFromUrl(sourceUrl);
         if ("unknown".equals(platform)) {
             audit(userId, null, sourceUrl, "REJECTED_URL", "UNSUPPORTED_SOCIAL_URL", null);
             throw new IllegalArgumentException("URL must be a TikTok or Instagram URL");
         }
-        String sourceKey = SocialLocationSourceKey.fromUrl(sourceUrl);
         SocialLocationOperation requestedOperation = requestedOperation(request);
-        SocialLocationJob reusableJob = jobMapper.findReusableByUserIdAndSourceKey(userId, sourceKey);
+        SocialLocationJob reusableJob = findReusable(userId, sourceUrl, sourceKey);
         SocialLocationJob stalePolicyJob = null;
         if (reusableJob != null
                 && reusableJob.getStatus() == SocialLocationJobStatus.COMPLETED
@@ -208,7 +214,7 @@ public class SocialLocationJobServiceImpl implements SocialLocationJobService {
         try {
             jobMapper.insert(job);
         } catch (DataIntegrityViolationException duplicate) {
-            SocialLocationJob existing = jobMapper.findReusableByUserIdAndSourceKey(userId, sourceKey);
+            SocialLocationJob existing = findReusable(userId, sourceUrl, sourceKey);
             if (existing != null) {
                 return toResponse(existing);
             }
@@ -218,6 +224,17 @@ public class SocialLocationJobServiceImpl implements SocialLocationJobService {
                 Map.of("tier", userTier,
                         "maxDurationSeconds", maxDurationSeconds));
         return toResponse(job);
+    }
+
+    /**
+     * This user's job for the post, under its key or under the link-shaped key that jobs created
+     * before one-key-per-post carry. Never another user's job: a result holds private mappings.
+     */
+    private SocialLocationJob findReusable(UUID userId, String sourceUrl, String sourceKey) {
+        SocialLocationJob job = jobMapper.findReusableByUserIdAndSourceKey(userId, sourceKey);
+        String linkKey = SocialLocationSourceKey.fromUrl(sourceUrl);
+        return job != null || linkKey.equals(sourceKey)
+                ? job : jobMapper.findReusableByUserIdAndSourceKey(userId, linkKey);
     }
 
     /**

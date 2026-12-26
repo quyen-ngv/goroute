@@ -22,6 +22,8 @@ public class PersonalExpenseResponse {
     private String category;
     private String description;
     private LocalDateTime expenseDate;
+    /** CASH, CARD, E_WALLET, BANK_TRANSFER or OTHER; null when not said. */
+    private String paymentSource;
     private List<String> photoUrls;
     private LocalDateTime createdAt;
     private WalletPersonResponse createdBy;

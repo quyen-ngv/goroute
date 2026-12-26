@@ -223,6 +223,12 @@ public enum BusinessConfigKey {
      * collects nothing.
      */
     LEGAL_ANALYTICS_COLLECTION_ENABLED("LEGAL", "ANALYTICS_COLLECTION_ENABLED", false),
+    /**
+     * Test phase only, while every account is a tester: GET /consents/me reports ANALYTICS as
+     * granted for everyone, including those who said no or were never asked. The stored answers
+     * are untouched. Must be off before the app opens to the public.
+     */
+    LEGAL_ANALYTICS_FORCE_GRANTED("LEGAL", "ANALYTICS_FORCE_GRANTED", false),
 
     // --- Chat assistant (Pengoo) ------------------------------------------------------
     /** Everyone may ask Pengoo; beta users (USER.BETA_USER) may ask while this is off. */

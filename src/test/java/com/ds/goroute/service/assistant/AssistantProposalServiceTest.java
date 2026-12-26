@@ -3,10 +3,13 @@ package com.ds.goroute.service.assistant;
 import com.ds.goroute.dto.request.AssistantReplyRequest;
 import com.ds.goroute.dto.request.CreateActivityRequest;
 import com.ds.goroute.dto.request.CreateExpenseRequest;
+import com.ds.goroute.dto.request.CreateTripNoteRequest;
 import com.ds.goroute.dto.request.ExpenseSplitRequest;
+import com.ds.goroute.dto.request.TodoItemRequest;
 import com.ds.goroute.dto.request.UpdateActivityRequest;
 import com.ds.goroute.dto.response.ActivityResponse;
 import com.ds.goroute.dto.response.AssistantProposalResponse;
+import com.ds.goroute.dto.response.TripNoteResponse;
 import com.ds.goroute.dto.response.TripResponse;
 import com.ds.goroute.entity.Activity;
 import com.ds.goroute.entity.AssistantProposal;
@@ -561,6 +564,23 @@ class AssistantProposalServiceTest {
         verify(repository).insertProposal(stored.capture());
         assertThat(stored.getValue().getPayload()).contains("\"transportMode\":\"PLANE\"")
                 .contains("\"category\":\"transport\"").contains("\"startTime\":\"08:00\"");
+    }
+
+    @Test
+    void aNoteWithTodoItemsIsATodoList() {
+        when(noteService.createTripNote(any(), any(), any()))
+                .thenReturn(TripNoteResponse.builder().id(UUID.randomUUID()).build());
+        UUID proposalId = pending("ADD_NOTE",
+                "{\"changes\":{\"content\":\"Đồ cần mang\",\"todoItems\":[\"Hộ chiếu\",\"Sạc\"]}}");
+
+        service.apply(ASKER, proposalId, null);
+
+        ArgumentCaptor<CreateTripNoteRequest> note = ArgumentCaptor.forClass(CreateTripNoteRequest.class);
+        verify(noteService).createTripNote(eq(TRIP), note.capture(), eq(ASKER));
+        assertThat(note.getValue().getNoteType()).isEqualTo("TODO");
+        assertThat(note.getValue().getContent()).isEqualTo("Đồ cần mang");
+        assertThat(note.getValue().getTodoItems()).extracting(TodoItemRequest::getText)
+                .containsExactly("Hộ chiếu", "Sạc");
     }
 
     @Test

@@ -151,6 +151,7 @@ public class NotificationServiceImpl implements NotificationService {
     public void markConversationNotificationsRead(UUID userId, UUID conversationId) {
         if (notificationRepository.markConversationNotificationsRead(userId, conversationId) > 0) {
             changePublisher.listChanged(userId);
+            syncBadgeAfterCommit(userId);
         }
     }
 

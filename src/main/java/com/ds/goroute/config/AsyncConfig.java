@@ -68,7 +68,7 @@ public class AsyncConfig implements AsyncConfigurer {
     }
 
     @Bean(name = "notificationExecutor")
-    public Executor notificationExecutor() {
+    public ThreadPoolTaskExecutor notificationExecutor() {
         ThreadPoolTaskExecutor executor = new ThreadPoolTaskExecutor();
         executor.setCorePoolSize(5);
         executor.setMaxPoolSize(10);

@@ -5,9 +5,9 @@ import com.ds.goroute.dto.BaseResponse;
 import com.ds.goroute.dto.request.AdminBroadcastNotificationRequest;
 import com.ds.goroute.dto.request.AdminNotificationAudienceRequest;
 import com.ds.goroute.dto.response.AdminNotificationAudienceResponse;
+import com.ds.goroute.dto.response.AdminNotificationBroadcastStatusResponse;
 import com.ds.goroute.dto.response.AdminNotificationHistoryResponse;
 import com.ds.goroute.dto.response.AdminNotificationRecipientResponse;
-import com.ds.goroute.dto.response.AdminPushNotificationResponse;
 import com.ds.goroute.dto.response.PageResponse;
 import com.ds.goroute.service.AdminNotificationService;
 import jakarta.validation.Valid;
@@ -54,12 +54,18 @@ public class AdminNotificationController extends BaseController {
 
     @PostMapping("/broadcast")
     @PreAuthorize("@adminAuthorization.can(authentication,'notifications','create')")
-    public ResponseEntity<BaseResponse<AdminPushNotificationResponse>> broadcast(
+    public ResponseEntity<BaseResponse<AdminNotificationBroadcastStatusResponse>> broadcast(
             @CurrentUser UUID adminUserId,
             @Valid @RequestBody AdminBroadcastNotificationRequest request) {
         log.info("Admin {} sending announcement '{}' to audience {}",
                 adminUserId, request.getTitle(), request.getAudience().getAudience());
         return ResponseEntity.ok(ofSucceeded(adminNotificationService.broadcast(request)));
+    }
+
+    @GetMapping("/broadcast/status")
+    @PreAuthorize("@adminAuthorization.can(authentication,'notifications','get')")
+    public ResponseEntity<BaseResponse<AdminNotificationBroadcastStatusResponse>> broadcastStatus() {
+        return ResponseEntity.ok(ofSucceeded(adminNotificationService.broadcastStatus()));
     }
 
     @GetMapping("/recipients")

@@ -29,7 +29,8 @@ public class ConsentStateResponse {
     /**
      * The answer in effect, not the stored one: a yes reads as false while collection is switched
      * off (LEGAL.ANALYTICS_COLLECTION_ENABLED) and the person is not a beta user. The released app
-     * turns analytics and crash reports on from this field alone.
+     * turns analytics and crash reports on from this field alone. Always true while
+     * LEGAL.ANALYTICS_FORCE_GRANTED is on (test phase).
      */
     private Boolean analytics;
     private Boolean assistantMemory;

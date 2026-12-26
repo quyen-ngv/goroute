@@ -141,7 +141,20 @@ public class PlaceRepositoryImpl implements PlaceRepository {
                                                     int days, boolean excludeAiTrips, boolean includePromoted,
                                                     int limit) {
         return placeMapper.findTrendingUsage(latitude, longitude, radiusMeters, placeGroups, days, excludeAiTrips,
-                includePromoted, limit);
+                false, includePromoted, limit);
+    }
+
+    @Override
+    public List<PlaceTrendingRow> findTrendingByTravellers(BigDecimal latitude, BigDecimal longitude,
+                                                           BigDecimal radiusMeters, List<String> placeGroups,
+                                                           int days, int limit) {
+        return placeMapper.findTrendingUsage(latitude, longitude, radiusMeters, placeGroups, days, true,
+                true, false, limit);
+    }
+
+    @Override
+    public List<PlaceTrendingRow> findTravellerUse(Collection<UUID> ids, int days) {
+        return ids == null || ids.isEmpty() ? List.of() : placeMapper.findTravellerUse(ids, days);
     }
 
     @Override

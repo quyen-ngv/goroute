@@ -37,6 +37,9 @@ public class MapboxPlaceLookupProvider implements PlaceLookupProvider {
 
     static final Duration SEARCH_TTL = Duration.ofDays(7);
     private static final String SEARCH_OPERATION = "PLACE_LOOKUP";
+    private static final String AREA_OPERATION = "RESEARCH_AREA";
+    /** Enough to find the city behind look-alikes: "Vinh" comes after "Vịnh Chesapeake". */
+    private static final int AREA_LIMIT = 10;
 
     private final MapboxClient mapbox;
     private final MapBudgetGuard budget;
@@ -72,13 +75,31 @@ public class MapboxPlaceLookupProvider implements PlaceLookupProvider {
         }
         try {
             JsonNode answer = mapbox.forward(query.text(), latitude, longitude, language, limit);
-            storeAnswer(cacheKey, answer);
+            storeAnswer(cacheKey, answer, SEARCH_OPERATION);
             List<MapPlaceCacheEntry> places = MapboxResults.places(answer);
             places.forEach(place -> remember(place, language));
             return places.stream().map(this::hit).toList();
         } catch (MapboxException exception) {
             throw new PlaceLookupException("Mapbox search failed: " + exception.getMessage(), exception);
         }
+    }
+
+    @Override
+    public List<PlaceHit> searchAreas(String name) {
+        String cacheKey = MapText.key(AREA_OPERATION, MapText.normalize(name));
+        JsonNode answer = cachedAnswer(cacheKey);
+        if (answer == null) {
+            if (!budget.tryAcquire(MapBillingApi.GEOCODE).allowed()) {
+                throw new PlaceLookupException("Mapbox budget for this period is spent");
+            }
+            try {
+                answer = mapbox.geocodeAreas(name, null, null, "vi", AREA_LIMIT);
+            } catch (MapboxException exception) {
+                throw new PlaceLookupException("Mapbox area search failed: " + exception.getMessage(), exception);
+            }
+            storeAnswer(cacheKey, answer, AREA_OPERATION);
+        }
+        return MapboxResults.places(answer).stream().map(this::hit).toList();
     }
 
     private JsonNode cachedAnswer(String cacheKey) {
@@ -91,12 +112,12 @@ public class MapboxPlaceLookupProvider implements PlaceLookupProvider {
         }
     }
 
-    private void storeAnswer(String cacheKey, JsonNode answer) {
+    private void storeAnswer(String cacheKey, JsonNode answer, String operation) {
         if (answer == null) {
             return;
         }
         try {
-            cache.upsertResponse(cacheKey, SEARCH_OPERATION, MapProvider.MAPBOX.name(),
+            cache.upsertResponse(cacheKey, operation, MapProvider.MAPBOX.name(),
                     objectMapper.writeValueAsString(answer), LocalDateTime.now(ZoneOffset.UTC).plus(SEARCH_TTL));
         } catch (JsonProcessingException | RuntimeException exception) {
             log.warn("Answer cache write failed: {}", exception.getMessage());
@@ -106,9 +127,13 @@ public class MapboxPlaceLookupProvider implements PlaceLookupProvider {
     @Override
     public Optional<PlaceHit> getDetails(String providerPlaceId) {
         // Any language: the hit feeds research, not a reader.
-        MapPlaceCacheEntry cached = cache.findPlace(MapProvider.MAPBOX.name(), providerPlaceId, null);
+        MapPlaceCacheEntry cached = cache.findPlace(MapProvider.MAPBOX.name(),
+                MapboxResults.shortId(providerPlaceId), null);
         if (cached != null) {
             return Optional.of(hit(cached));
+        }
+        if (MapboxResults.isHashedId(providerPlaceId)) {
+            return Optional.empty();
         }
         if (!budget.tryAcquire(MapBillingApi.SEARCH).allowed()) {
             throw new PlaceLookupException("Mapbox budget for this period is spent");

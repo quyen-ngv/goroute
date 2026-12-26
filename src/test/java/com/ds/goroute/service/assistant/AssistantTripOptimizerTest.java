@@ -1,18 +1,25 @@
 package com.ds.goroute.service.assistant;
 
 import com.ds.goroute.entity.Activity;
+import com.ds.goroute.entity.Place;
 import com.ds.goroute.entity.Trip;
 import com.ds.goroute.entity.TripWishlistItem;
+import com.ds.goroute.repository.PlaceRepository;
 import org.junit.jupiter.api.Test;
 
 import java.math.BigDecimal;
+import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 class AssistantTripOptimizerTest {
 
@@ -41,6 +48,64 @@ class AssistantTripOptimizerTest {
         AssistantTripOptimizer.Change farChange = change(plan, "Far");
         assertThat(midChange.toStart()).isBefore(farChange.toStart());
         assertThat(farChange.toEnd()).isBeforeOrEqualTo(LocalTime.of(18, 0));
+    }
+
+    @Test
+    void mealsAndEveningStopsKeepTheirHours() {
+        // Prod 2026-12-26: a dinner planned for 18:00 and a walking street that opens at 19:00 were
+        // packed into the morning because they were the nearest stops.
+        Trip trip = trip(1);
+        Activity breakfast = stop("Breakfast", 1, 0.0, "08:00", "08:45");
+        breakfast.setCategory("restaurant");
+        Activity far = stop("Far", 1, 0.090, "09:15", "10:00");
+        Activity mid = stop("Mid", 1, 0.045, "10:30", "11:15");
+        Activity farther = stop("Farther", 1, 0.095, "11:40", "12:10");
+        Activity dinner = stop("Dinner", 1, 0.001, "18:00", "19:00");
+        dinner.setCategory("restaurant");
+        Activity night = stop("Night street", 1, 0.002, "19:30", "20:30");
+
+        AssistantTripOptimizer.Plan plan = optimizer.optimize(trip, List.of(breakfast, far, mid, farther, dinner, night),
+                List.of(), List.of(), null, START, AssistantTripOptimizer.Options.NONE);
+
+        assertThat(plan.worthIt()).isTrue();
+        assertThat(plan.changes()).extracting(AssistantTripOptimizer.Change::activityName)
+                .contains("Mid").doesNotContain("Breakfast", "Dinner", "Night street");
+    }
+
+    @Test
+    void neverMovesAStopOutsideItsOpeningHours() {
+        Trip trip = trip(1);
+        Activity a = stop("A", 1, 0.0, "08:00", "09:00");
+        Activity far = stop("Far", 1, 0.090, "09:30", "10:30");
+        far.setPlaceRefId(UUID.randomUUID());
+        Activity mid = stop("Mid", 1, 0.045, "11:00", "12:00");
+        PlaceRepository places = mock(PlaceRepository.class);
+        // The day is a Sunday; the reordered day would put Far at about 10:30.
+        when(places.findByIds(any())).thenReturn(List.of(Place.builder().id(far.getPlaceRefId())
+                .openHours("{\"Sunday\":[\"7:30\u2009–\u200910:30\u202FAM\"]}").build()));
+
+        AssistantTripOptimizer.Plan plan = new AssistantTripOptimizer(null, null, places).optimize(trip,
+                List.of(a, far, mid), List.of(), List.of(), null, START, AssistantTripOptimizer.Options.NONE);
+
+        assertThat(plan.changes()).isEmpty();
+    }
+
+    @Test
+    void readsGoogleHours() {
+        assertThat(visit("6 - 9:30 PM", "18:00", "19:00")).isTrue();
+        assertThat(visit("6 - 9:30 PM", "08:00", "09:00")).isFalse();
+        assertThat(visit("7 AM to 5 PM", "16:30", "17:30")).isFalse();
+        assertThat(visit("11 AM–2 AM", "23:00", "23:50")).isTrue();
+        assertThat(visit("08:00 - 17:00", "09:00", "10:00")).isTrue();
+        assertThat(visit("Open 24 hours", "03:00", "04:00")).isTrue();
+        assertThat(visit("Closed", "09:00", "10:00")).isFalse();
+        assertThat(visit("by appointment", "09:00", "10:00")).isTrue();
+        assertThat(visit("", "09:00", "10:00")).isTrue();
+    }
+
+    private static boolean visit(String hours, String start, String end) {
+        return PlaceDayHours.mayVisit(Map.of("Sunday", List.of(hours)), DayOfWeek.SUNDAY, LocalTime.parse(start),
+                LocalTime.parse(end));
     }
 
     @Test

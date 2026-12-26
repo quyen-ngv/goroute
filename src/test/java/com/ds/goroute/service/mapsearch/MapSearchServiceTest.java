@@ -304,6 +304,53 @@ class MapSearchServiceTest {
     }
 
     @Test
+    @DisplayName("a street's very long id is stored and handed out as a short one, which place detail resolves")
+    void longStreetId() throws Exception {
+        String longId = "dXJu".repeat(733);
+        when(mapbox.forward(anyString(), any(), any(), any(), anyInt()))
+                .thenReturn(objectMapper.readTree(FORWARD.replace("bentthanh1", longId)));
+
+        String clientId = body(service.autocomplete(user, query("nguyen chi thanh", null, null)))
+                .path("predictions").get(0).path("place_id").asText();
+
+        String storedId = clientId.substring("mapbox:".length());
+        assertThat(storedId).hasSizeLessThanOrEqualTo(255);
+        verify(cache).upsertPlace(org.mockito.ArgumentMatchers.argThat(place -> storedId.equals(place.getProviderPlaceId())));
+
+        MapPlaceCacheEntry place = MapboxResults.places(objectMapper.readTree(FORWARD)).get(0);
+        when(cache.findPlace("MAPBOX", storedId, "vi")).thenReturn(place);
+        assertThat(body(service.placeDetail(clientId, null, "vi")).path("result").path("name").asText())
+                .isEqualTo("Chợ Bến Thành");
+        verify(mapbox, never()).retrieve(anyString(), any());
+    }
+
+    @Test
+    @DisplayName("a long id from an answer cached earlier is asked of Mapbox and kept under its short id")
+    void longIdFromOldAnswer() throws Exception {
+        String longId = "dXJu".repeat(733);
+        when(mapbox.retrieve(longId, "vi")).thenReturn(objectMapper.readTree(FORWARD.replace("bentthanh1", longId)));
+
+        JsonNode result = body(service.placeDetail("mapbox:" + longId, null, "vi")).path("result");
+
+        assertThat(result.path("name").asText()).isEqualTo("Chợ Bến Thành");
+        assertThat(result.path("place_id").asText()).isEqualTo("mapbox:" + MapboxResults.shortId(longId));
+        verify(cache).findPlace("MAPBOX", MapboxResults.shortId(longId), "vi");
+    }
+
+    @Test
+    @DisplayName("a short id kept only in another language still resolves; an unknown one is never sent to Mapbox")
+    void hashedIdWithoutRowInLanguage() throws Exception {
+        String shortId = MapboxResults.shortId("dXJu".repeat(733));
+        assertThat(body(service.placeDetail("mapbox:" + shortId, null, "ko")).path("result").isNull()).isTrue();
+
+        MapPlaceCacheEntry place = MapboxResults.places(objectMapper.readTree(FORWARD)).get(0);
+        when(cache.findPlace("MAPBOX", shortId, null)).thenReturn(place);
+        assertThat(body(service.placeDetail("mapbox:" + shortId, null, "ko")).path("result").path("name").asText())
+                .isEqualTo("Chợ Bến Thành");
+        verify(mapbox, never()).retrieve(anyString(), any());
+    }
+
+    @Test
     @DisplayName("reverse geocoding asks Mapbox for the grid cell and caches the answer")
     void reverse() throws Exception {
         when(mapbox.reverse(anyDouble(), anyDouble(), any(), anyInt())).thenReturn(objectMapper.readTree(FORWARD));

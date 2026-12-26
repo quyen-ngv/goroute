@@ -173,6 +173,7 @@ public class PersonalExpenseService {
         expense.setCategory(request.getCategory());
         expense.setDescription(request.getDescription() == null ? null : request.getDescription().trim());
         expense.setExpenseDate(expenseDate(request.getExpenseDate()));
+        expense.setPaymentSource(request.getPaymentSource());
     }
 
     /**
@@ -353,6 +354,7 @@ public class PersonalExpenseService {
                 .category(expense.getCategory() == null ? null : expense.getCategory().name())
                 .description(expense.getDescription())
                 .expenseDate(expense.getExpenseDate())
+                .paymentSource(expense.getPaymentSource() == null ? null : expense.getPaymentSource().name())
                 .photoUrls(MediaAssetResponseMapper.toUrls(MediaAssetResponseMapper.toImageResponses(
                         mediaAssetRepository.findByEntity(ExpensePhotoSync.ENTITY_TYPE, expense.getId()))))
                 .createdAt(expense.getCreatedAt())

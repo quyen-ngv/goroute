@@ -1,5 +1,6 @@
 package com.ds.goroute.service.assistant;
 
+import com.ds.goroute.type.PlaceGroup;
 import com.ds.goroute.entity.Place;
 import com.ds.goroute.repository.MapResponseCacheRepository;
 import com.ds.goroute.service.BusinessConfigService;
@@ -145,5 +146,57 @@ class AssistantMapSearchTest {
             return Optional.of(new PlaceHit(PlaceLookupProviderType.GOONG, providerPlaceId, found.name(), found.address(),
                     new BigDecimal("21.0310"), new BigDecimal("105.8010"), null, null));
         }
+    }
+
+    @Test
+    void aMapCategoryNamesTheKindOfPlace() {
+        assertThat(AssistantMapSearch.groupOf("Khách sạn 3 sao")).isEqualTo(PlaceGroup.ACCOMMODATION);
+        assertThat(AssistantMapSearch.groupOf("Bed & breakfast")).isEqualTo(PlaceGroup.ACCOMMODATION);
+        assertThat(AssistantMapSearch.groupOf("Seafood restaurant")).isEqualTo(PlaceGroup.FOOD_AND_DRINK);
+        assertThat(AssistantMapSearch.groupOf("Quán cà phê")).isEqualTo(PlaceGroup.FOOD_AND_DRINK);
+        assertThat(AssistantMapSearch.groupOf("Historical landmark")).isEqualTo(PlaceGroup.ATTRACTIONS);
+        assertThat(AssistantMapSearch.groupOf(" ")).isNull();
+    }
+
+    @Test
+    void onlyHitsThatCanBeTheAskedKindAreKept() {
+        AssistantMapSearch.Result result = new AssistantMapSearch.Result(PlaceLookupProviderType.GOOGLE, List.of(
+                mapPlace("hotel", "Hotel"), mapPlace("diner", "Seafood restaurant"), mapPlace("sight", "Museum"),
+                mapPlace("unknown", null)));
+
+        assertThat(result.only(PlaceGroup.ACCOMMODATION).places()).extracting(AssistantMapPlace::providerPlaceId)
+                .containsExactly("hotel", "unknown");
+        assertThat(result.only(PlaceGroup.FOOD_AND_DRINK).places()).extracting(AssistantMapPlace::providerPlaceId)
+                .containsExactly("diner", "sight", "unknown");
+        assertThat(result.only(PlaceGroup.ATTRACTIONS).places()).extracting(AssistantMapPlace::providerPlaceId)
+                .containsExactly("sight", "unknown");
+        assertThat(result.only(null)).isSameAs(result);
+    }
+
+    @Test
+    void aCityIsAnAreaOfMapboxAndNeverAVenue() {
+        PlaceLookupProvider mapbox = mock(PlaceLookupProvider.class);
+        when(mapbox.type()).thenReturn(PlaceLookupProviderType.MAPBOX);
+        when(mapbox.isAvailable()).thenReturn(true);
+        when(mapbox.searchText(any())).thenReturn(List.of(hit("shop", "Kho Điện Máy Sapporo")));
+        when(mapbox.searchAreas("Sapporo")).thenReturn(List.of());
+        when(mapbox.searchAreas("Băng Cốc")).thenReturn(List.of(new PlaceHit(PlaceLookupProviderType.MAPBOX, "m-9",
+                "Bangkok", "Thailand", new BigDecimal("13.75"), new BigDecimal("100.50"), "place", null)));
+        PlaceLookupProviders providers = new PlaceLookupProviders(List.of(goong, mapbox));
+        search = new AssistantMapSearch(config, new PlaceLookupRouter(providers, null), providers, cache,
+                new ObjectMapper());
+        goong.hits.add(hit("g-9", "Sapporo Quán"));
+
+        assertThat(search.geocode("Sapporo")).isNull();
+        AssistantMapPlace city = search.geocode("Băng Cốc");
+
+        assertThat(city.name()).isEqualTo("Bangkok");
+        assertThat(city.lat()).isNotNull();
+        when(config.getBoolean(BusinessConfigKey.ASSISTANT_MAP_SEARCH_ENABLED)).thenReturn(false);
+        assertThat(search.geocode("Băng Cốc")).isNull();
+    }
+
+    private static AssistantMapPlace mapPlace(String id, String category) {
+        return new AssistantMapPlace("GOOGLE", id, id, null, LAT, LNG, null, null, category);
     }
 }

@@ -15,54 +15,62 @@
         AND COALESCE(t.is_deleted, false) = false
     </sql>
 
+    <!--
+      Also included by AdminDirectBroadcastMapper. A nested include is resolved in the namespace
+      of the including file, so refids in here must be fully qualified.
+    -->
+    <sql id="AudienceConditions">
+        u.deleted_at IS NULL
+        AND u.account_status = 'ACTIVE'
+        AND u.account_type = 'HUMAN'
+        <if test="audience == 'SPECIFIC_USERS'">
+            <choose>
+                <when test="userIds != null and userIds.size() > 0">
+                    AND u.id IN
+                    <foreach item="pickedId" collection="userIds" open="(" separator="," close=")">
+                        #{pickedId, javaType=java.util.UUID, jdbcType=OTHER}
+                    </foreach>
+                </when>
+                <otherwise>AND 1 = 0</otherwise>
+            </choose>
+        </if>
+        <if test="audience == 'NEW_USERS'">
+            AND u.created_at >= NOW() - (#{withinDays}::int * INTERVAL '1 day')
+        </if>
+        <if test="audience == 'INACTIVE_USERS'">
+            AND (u.last_login_at IS NULL
+                 OR u.last_login_at &lt; NOW() - (#{withinDays}::int * INTERVAL '1 day'))
+        </if>
+        <if test="audience == 'ACTIVE_TRIP'">
+            AND EXISTS (SELECT 1 FROM trips t
+                        WHERE <include refid="com.ds.goroute.mapper.AdminNotificationMapper.TripBelongsToUser"/>
+                          AND CURRENT_DATE BETWEEN t.start_date AND t.end_date)
+        </if>
+        <if test="audience == 'UPCOMING_TRIP'">
+            AND EXISTS (SELECT 1 FROM trips t
+                        WHERE <include refid="com.ds.goroute.mapper.AdminNotificationMapper.TripBelongsToUser"/>
+                          AND t.start_date BETWEEN CURRENT_DATE
+                              AND CURRENT_DATE + #{withinDays}::int)
+        </if>
+        <if test="audience == 'RECENT_TRIP_ENDED'">
+            AND EXISTS (SELECT 1 FROM trips t
+                        WHERE <include refid="com.ds.goroute.mapper.AdminNotificationMapper.TripBelongsToUser"/>
+                          AND t.end_date BETWEEN CURRENT_DATE - #{withinDays}::int
+                              AND CURRENT_DATE)
+        </if>
+        <if test="audience == 'NO_TRIP'">
+            AND NOT EXISTS (SELECT 1 FROM trips t
+                            WHERE <include refid="com.ds.goroute.mapper.AdminNotificationMapper.TripBelongsToUser"/>)
+        </if>
+        <if test="onlyWithDevice">
+            AND EXISTS (SELECT 1 FROM user_devices d
+                        WHERE d.user_id = u.id AND d.is_active = TRUE)
+        </if>
+    </sql>
+
     <sql id="AudienceWhere">
         <where>
-            u.deleted_at IS NULL
-            AND u.account_status = 'ACTIVE'
-            AND u.account_type = 'HUMAN'
-            <if test="audience == 'SPECIFIC_USERS'">
-                <choose>
-                    <when test="userIds != null and userIds.size() > 0">
-                        AND u.id IN
-                        <foreach item="pickedId" collection="userIds" open="(" separator="," close=")">
-                            #{pickedId, javaType=java.util.UUID, jdbcType=OTHER}
-                        </foreach>
-                    </when>
-                    <otherwise>AND 1 = 0</otherwise>
-                </choose>
-            </if>
-            <if test="audience == 'NEW_USERS'">
-                AND u.created_at >= NOW() - (#{withinDays}::int * INTERVAL '1 day')
-            </if>
-            <if test="audience == 'INACTIVE_USERS'">
-                AND (u.last_login_at IS NULL
-                     OR u.last_login_at &lt; NOW() - (#{withinDays}::int * INTERVAL '1 day'))
-            </if>
-            <if test="audience == 'ACTIVE_TRIP'">
-                AND EXISTS (SELECT 1 FROM trips t
-                            WHERE <include refid="TripBelongsToUser"/>
-                              AND CURRENT_DATE BETWEEN t.start_date AND t.end_date)
-            </if>
-            <if test="audience == 'UPCOMING_TRIP'">
-                AND EXISTS (SELECT 1 FROM trips t
-                            WHERE <include refid="TripBelongsToUser"/>
-                              AND t.start_date BETWEEN CURRENT_DATE
-                                  AND CURRENT_DATE + #{withinDays}::int)
-            </if>
-            <if test="audience == 'RECENT_TRIP_ENDED'">
-                AND EXISTS (SELECT 1 FROM trips t
-                            WHERE <include refid="TripBelongsToUser"/>
-                              AND t.end_date BETWEEN CURRENT_DATE - #{withinDays}::int
-                                  AND CURRENT_DATE)
-            </if>
-            <if test="audience == 'NO_TRIP'">
-                AND NOT EXISTS (SELECT 1 FROM trips t
-                                WHERE <include refid="TripBelongsToUser"/>)
-            </if>
-            <if test="onlyWithDevice">
-                AND EXISTS (SELECT 1 FROM user_devices d
-                            WHERE d.user_id = u.id AND d.is_active = TRUE)
-            </if>
+            <include refid="com.ds.goroute.mapper.AdminNotificationMapper.AudienceConditions"/>
         </where>
     </sql>
 
@@ -127,8 +135,9 @@
     </select>
 
     <!--
-      There is no campaign table: a send writes one notification row per recipient. A batch is
-      therefore recovered by grouping identical content sent in the same minute.
+      There is no campaign table: a send writes one notification row per recipient, all carrying
+      the same broadcastId. Rows from before that key existed are grouped by identical content
+      sent in the same minute.
     -->
     <select id="findHistory" resultType="com.ds.goroute.dto.response.AdminNotificationHistoryResponse">
         SELECT n.title,
@@ -143,7 +152,8 @@
             AND (n.title ILIKE CONCAT('%', #{search}, '%')
               OR n.body ILIKE CONCAT('%', #{search}, '%'))
         </if>
-        GROUP BY n.title, n.body, n.data ->> 'deepLink', date_trunc('minute', n.created_at)
+        GROUP BY n.title, n.body, n.data ->> 'deepLink',
+                 COALESCE(n.data ->> 'broadcastId', date_trunc('minute', n.created_at)::text)
         ORDER BY
         <choose>
             <when test="sort == 'title'">n.title</when>
@@ -168,7 +178,8 @@
                 AND (n.title ILIKE CONCAT('%', #{search}, '%')
                   OR n.body ILIKE CONCAT('%', #{search}, '%'))
             </if>
-            GROUP BY n.title, n.body, n.data ->> 'deepLink', date_trunc('minute', n.created_at)
+            GROUP BY n.title, n.body, n.data ->> 'deepLink',
+                 COALESCE(n.data ->> 'broadcastId', date_trunc('minute', n.created_at)::text)
         ) batches
     </select>
 

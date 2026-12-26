@@ -115,9 +115,13 @@ public class ConsentService {
 
     /**
      * The stored yes counts only while collection is switched on or for a beta user; the released
-     * app enables analytics from this value, so the switch has to act here.
+     * app enables analytics from this value, so the switch has to act here. During the test phase
+     * LEGAL_ANALYTICS_FORCE_GRANTED reports a yes for everyone, whatever is stored.
      */
     private Boolean effectiveAnalytics(UUID userId, UserConsent row) {
+        if (config.getBoolean(BusinessConfigKey.LEGAL_ANALYTICS_FORCE_GRANTED)) {
+            return true;
+        }
         if (!isTrue(row)) {
             return answer(row);
         }

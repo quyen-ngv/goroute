@@ -22,6 +22,15 @@ public interface StorageService {
     byte[] readObject(String key);
 
     /**
+     * The first {@code maxBytes} of an object (the whole object when it is shorter); null when
+     * there is no such object. For reading a file's header without downloading the file.
+     */
+    default byte[] readObjectHead(String key, int maxBytes) {
+        byte[] bytes = readObject(key);
+        return bytes == null || bytes.length <= maxBytes ? bytes : java.util.Arrays.copyOf(bytes, maxBytes);
+    }
+
+    /**
      * Downloads a public HTTPS file without storing it, through the same SSRF guard as
      * {@link #uploadFileFromUrl}: HTTPS only, every redirect re-checked against private and
      * reserved addresses, size and timeouts from {@code goroute.remote-file-download}.

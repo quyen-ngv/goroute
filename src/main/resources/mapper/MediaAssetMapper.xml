@@ -27,13 +27,16 @@
         <result column="created_at" property="createdAt" jdbcType="TIMESTAMP"/>
         <result column="updated_at" property="updatedAt" jdbcType="TIMESTAMP"/>
         <result column="deleted_at" property="deletedAt" jdbcType="TIMESTAMP"/>
+        <result column="thumbnail_url" property="thumbnailUrl" jdbcType="VARCHAR"/>
+        <result column="width" property="width" jdbcType="INTEGER"/>
+        <result column="height" property="height" jdbcType="INTEGER"/>
     </resultMap>
 
     <sql id="assetColumns">
         id, trip_id, activity_id, entity_type, entity_id, media_type, url, asset_role, position,
         caption, description, taken_at, latitude, longitude, accuracy_meters, capture_source,
         date_source, place_id, location_name, location_source, uploaded_by, created_at,
-        updated_at, deleted_at
+        updated_at, deleted_at, thumbnail_url, width, height
     </sql>
 
     <insert id="insert" parameterType="com.ds.goroute.entity.MediaAsset">
@@ -217,6 +220,26 @@
         ) preview
         ORDER BY wanted.wanted_order, preview.preview_position, preview.preview_time DESC, preview.id
     </select>
+
+    <!-- MediaDimensionJob's queue: rows with no size that it has not looked at, newest first. -->
+    <select id="selectPendingDimensions" resultMap="MediaAssetResultMap">
+        SELECT <include refid="assetColumns"/> FROM media_assets
+        WHERE width IS NULL
+          AND dimensions_checked_at IS NULL
+          AND deleted_at IS NULL
+        ORDER BY created_at DESC
+        LIMIT #{limit}
+    </select>
+
+    <!-- Width and height stay NULL for a file the job could not measure; the row still leaves the queue. -->
+    <update id="updateDimensions">
+        UPDATE media_assets
+        SET width = #{width,jdbcType=INTEGER},
+            height = #{height,jdbcType=INTEGER},
+            dimensions_checked_at = NOW()
+        WHERE id = #{id,javaType=java.util.UUID,jdbcType=OTHER}
+          AND width IS NULL
+    </update>
 
     <select id="countTripMemoriesByTripIds" resultType="com.ds.goroute.entity.TripCount">
         SELECT trip_id, COUNT(*) AS item_count

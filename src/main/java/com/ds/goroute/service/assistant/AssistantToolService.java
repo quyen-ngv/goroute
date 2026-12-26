@@ -13,6 +13,7 @@ import com.ds.goroute.entity.Activity;
 import com.ds.goroute.entity.AssistantTurn;
 import com.ds.goroute.entity.LocationImage;
 import com.ds.goroute.entity.Place;
+import com.ds.goroute.entity.PlaceTrendingRow;
 import com.ds.goroute.entity.Trip;
 import com.ds.goroute.entity.TripDestination;
 import com.ds.goroute.exception.BusinessException;
@@ -53,7 +54,10 @@ import java.time.ZoneId;
 import java.time.format.TextStyle;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collection;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -63,6 +67,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Stream;
 
 /**
  * The tools Pengoo may call while answering, executed with the asker's permissions.
@@ -92,6 +97,21 @@ public class AssistantToolService {
     static final int MAX_TRIP_CHECKINS = 15;
     static final int MAX_GUIDE_CHARS = 1500;
     static final String NEAR_ME_LABEL = "your location";
+    /** A "highest rated" search re-ranks this many times the usual fetch by the steady score. */
+    static final int RATING_FETCH_FACTOR = 3;
+    /** The window app use is counted over, and how many used places one area search reads. */
+    static final int USE_DAYS = 365;
+    static final int FAVOURITES_FETCH = 300;
+    /** People who used a place at which app use counts in full in {@link #standing}. */
+    static final int FULL_USE = 20;
+    static final int MAX_FAVOURITES = 15;
+    static final int MENU_DISHES_READ = 40;
+    /** Rows read per order for a dish name ({@link #bestOfTheName}). */
+    static final int NAME_FETCH = 100;
+    /** Rows read to count a place's app reviews; more than this is reported as this many. */
+    static final int MAX_APP_REVIEWS = 20;
+    /** What the map is asked for places to sleep when the request has no words of its own. */
+    static final String STAY_MAP_QUERY = "hotel";
     /** The answer to {@code near_me} without a position; worded so the model can act on it. */
     static final String NEAR_ME_UNKNOWN = "Device location unknown: near_me cannot be used. Ask the user which area "
             + "they are in, or search again with city or activity_id instead of near_me.";
@@ -129,6 +149,7 @@ public class AssistantToolService {
         try {
             return switch (tool) {
                 case "search_places" -> searchPlaces(turn, trip, input);
+                case "get_traveller_favourites" -> travellerFavourites(turn, trip, input);
                 case "get_place_details" -> placeDetails(turn, input);
                 case "get_weather" -> weather(turn, trip, input);
                 case "search_events" -> events(turn, trip, input);
@@ -162,9 +183,13 @@ public class AssistantToolService {
      * is left (a dish, a brand, a name) searches names. When that finds too little the search
      * relaxes on its own — the kinds without the words, then the widest radius — and says so.
      *
-     * <p>Fewer than three places by the asked name: the map provider is asked too (see
+     * <p>Fewer than three places carrying every asked word: the map provider is asked too (see
      * {@link AssistantMapSearch}), and its places follow the catalogue rows as {@code source: "map"}
      * rows. When it finds one, neither relaxation runs: they stand in for a name the map found.
+     * The name search matches any of the words, so "Blue Gecko" also returns "Red Gecko" and
+     * "Me Xanh"; when no row carries the whole name and the map found it, those rows are dropped.
+     * Places to sleep are nearly absent from the catalogue, so they are asked of the map even
+     * without a name. Map hits of another kind than the one asked are left out.
      */
     private Map<String, Object> searchPlaces(AssistantTurn turn, Trip trip, Map<String, Object> args) {
         Anchor anchor = anchor(turn, trip, args);
@@ -181,11 +206,20 @@ public class AssistantToolService {
         Set<UUID> byName = new LinkedHashSet<>();
         collect(found, findPlaces(anchor, request.words(), request, radius, sort, limit), anchor, limit);
         byName.addAll(found.keySet());
-        AssistantMapSearch.Result map = request.words() != null && byName.size() < AssistantMapSearch.CATALOGUE_ENOUGH
-                ? mapSearch.search(turn.getUserId(), text(args.get("query")), anchor.lat(), anchor.lng(), radius,
-                MAX_RADIUS_KM, List.copyOf(found.values()), turn.getLocale())
-                : null;
+        PlaceGroup askedGroup = request.groups() == null ? null : PlaceGroup.fromCode(request.groups().get(0));
+        long wholeName = found.values().stream().filter(place -> hasEveryWord(place.getTitle(), request.words())).count();
+        String mapQuery = request.words() != null
+                ? (wholeName < AssistantMapSearch.CATALOGUE_ENOUGH ? text(args.get("query")) : null)
+                : askedGroup == PlaceGroup.ACCOMMODATION ? firstNonNull(text(args.get("query")), STAY_MAP_QUERY) : null;
+        AssistantMapSearch.Result map = mapQuery == null ? null
+                : mapSearch.search(turn.getUserId(), mapQuery, anchor.lat(), anchor.lng(), radius,
+                MAX_RADIUS_KM, List.copyOf(found.values()), turn.getLocale());
         if (map != null) {
+            map = map.only(askedGroup);
+            if (map.found() && request.words() != null && wholeName == 0) {
+                found.clear();
+                byName.clear();
+            }
             // Google Maps hits that are catalogue places: full catalogue rows, matched by the asked name.
             for (Place place : map.catalogue()) {
                 if (found.size() >= limit) break;
@@ -211,8 +245,10 @@ public class AssistantToolService {
         // Hours for the asked day, else today: "is it open now / this morning" needs no second call.
         LocalDate hoursOn = anchor.date() != null ? anchor.date()
                 : LocalDate.now(trip == null ? LOCAL_ZONE : com.ds.goroute.service.time.TripTimeZones.zoneOf(trip));
+        Map<UUID, PlaceTrendingRow> use = travellerUse(found.values());
         List<Map<String, Object>> rows = new ArrayList<>(found.values().stream()
-                .map(place -> placeRow(place, anchor, hoursOn, request.words() != null && !byName.contains(place.getId())))
+                .map(place -> placeRow(place, anchor, hoursOn, request.words() != null && !byName.contains(place.getId()),
+                        use.get(place.getId())))
                 .toList());
         AssistantPlaceNames.localizeRows(places, rows, turn.getLocale());
         int mapRows = 0;
@@ -224,7 +260,7 @@ public class AssistantToolService {
             }
         }
         Map<String, Object> out = new LinkedHashMap<>();
-        out.put("near", anchor.label());
+        putNear(out, anchor);
         out.put("radiusKm", radius);
         out.put("hoursOn", hoursOn);
         Map<String, Object> searched = new LinkedHashMap<>();
@@ -244,9 +280,12 @@ public class AssistantToolService {
     }
 
     /**
-     * Name words rank by relevance. Without them, an asked order wins: "popular" is how many
-     * app travellers put the place in a trip or checked in there (never Google stars), "rating"
-     * the review score. With neither words, kinds nor an order, the planner's quality ranking.
+     * Name words rank by relevance, unless they are a dish many places carry ("phở", "cơm tấm"):
+     * see {@link #bestOfTheName}. Without them, an asked order wins: "popular" is how many app
+     * travellers used the place (never Google stars), counted in people, "rating" the steady
+     * review score ({@link ReviewConfidence}: a 5.0 from 102 reviews does not lead a 4.7 from
+     * 3,000), both re-ranked here over a larger fetch. Kinds alone rank by {@link #standing}. With
+     * neither words, kinds nor an order, the planner's quality ranking.
      */
     private List<Place> findPlaces(Anchor anchor, String words, PlaceQuery request, double radius,
                                    PlaceSearchSort requested, int limit) {
@@ -256,8 +295,36 @@ public class AssistantToolService {
         }
         PlaceSearchSort sort = words != null ? PlaceSearchSort.RELEVANCE
                 : requested != null ? requested : PlaceSearchSort.POPULARITY;
+        int fetch = limit * 4 * (words == null ? RATING_FETCH_FACTOR : 1);
+        List<Place> ordered = searchIndex(anchor, words, request, radiusKm, sort, fetch);
+        if (words != null) {
+            boolean dish = !anchor.nearActivity()
+                    && ordered.stream().filter(place -> hasEveryWord(place.getTitle(), words)).count() >= limit;
+            return dish ? bestOfTheName(anchor, words, request, radiusKm, ordered) : ordered;
+        }
+        if (requested == null) {
+            Map<UUID, Place> pool = new LinkedHashMap<>();
+            Stream.of(ordered, searchIndex(anchor, null, request, radiusKm, PlaceSearchSort.RATING, fetch))
+                    .flatMap(List::stream).forEach(place -> pool.putIfAbsent(place.getId(), place));
+            return byStanding(pool.values());
+        }
+        if (sort == PlaceSearchSort.POPULARITY) {
+            Map<UUID, PlaceTrendingRow> use = travellerUse(ordered);
+            return ordered.stream()
+                    .sorted(Comparator.comparingInt((Place place) -> people(use.get(place.getId())))
+                            .thenComparingDouble(place -> standing(place, use.get(place.getId()))).reversed())
+                    .toList();
+        }
+        return ordered.stream()
+                .sorted(Comparator.comparing((Place place) -> confidence(place).steady(),
+                        Comparator.nullsLast(Comparator.reverseOrder())))
+                .toList();
+    }
+
+    private List<Place> searchIndex(Anchor anchor, String words, PlaceQuery request, BigDecimal radiusKm,
+                                    PlaceSearchSort sort, int fetch) {
         List<PlaceResponse> hits = placeService.searchPlaces(words, anchor.lat(), anchor.lng(), radiusKm, null,
-                request.groups(), request.subTypes(), null, sort, null, null, null, false, null, 0, limit * 4);
+                request.groups(), request.subTypes(), null, sort, null, null, null, false, null, 0, fetch);
         List<UUID> ids = hits.stream().map(PlaceResponse::getId).filter(Objects::nonNull).toList();
         if (ids.isEmpty()) return List.of();
         Map<UUID, Place> byId = new LinkedHashMap<>();
@@ -265,11 +332,135 @@ public class AssistantToolService {
         return ids.stream().map(byId::get).filter(Objects::nonNull).toList();
     }
 
+    /**
+     * The places of that name worth recommending, best first. Relevance alone treats every "Phở …"
+     * alike and answered "phở ngon ở Hà Nội" with venues of 117 to 575 reviews while Phở Thìn Bờ Hồ
+     * (3,537) was never read (prod 2026-12-26). So the most used and the best rated ones are read
+     * too, and all are ranked by steady score, review volume and app use together.
+     */
+    private List<Place> bestOfTheName(Anchor anchor, String words, PlaceQuery request, BigDecimal radiusKm,
+                                      List<Place> relevant) {
+        Map<UUID, Place> named = new LinkedHashMap<>();
+        Stream.of(relevant,
+                        searchIndex(anchor, words, request, radiusKm, PlaceSearchSort.POPULARITY, NAME_FETCH),
+                        searchIndex(anchor, words, request, radiusKm, PlaceSearchSort.RATING, NAME_FETCH))
+                .flatMap(List::stream)
+                .filter(place -> hasEveryWord(place.getTitle(), words))
+                .forEach(place -> named.putIfAbsent(place.getId(), place));
+        return byStanding(named.values());
+    }
+
+    private List<Place> byStanding(Collection<Place> found) {
+        Map<UUID, PlaceTrendingRow> use = travellerUse(found);
+        return found.stream()
+                .sorted(Comparator.comparingDouble((Place place) -> standing(place, use.get(place.getId()))).reversed())
+                .toList();
+    }
+
+    /** People who planned each place themselves or checked in there in the last year; places nobody used are absent. */
+    private Map<UUID, PlaceTrendingRow> travellerUse(Collection<Place> found) {
+        if (found.isEmpty()) return Map.of();
+        Map<UUID, PlaceTrendingRow> use = new HashMap<>();
+        for (PlaceTrendingRow row : places.findTravellerUse(found.stream().map(Place::getId).toList(), USE_DAYS)) {
+            use.put(row.getPlaceId(), row);
+        }
+        return use;
+    }
+
+    private static int people(PlaceTrendingRow use) {
+        return use == null ? 0 : use.getTripCount() + use.getCheckinCount();
+    }
+
+    /**
+     * About 0 to 1.1: 60% the steady score, 40% the review volume (full at 3,000), less a step for a
+     * score that cannot be relied on, plus up to 0.1 for app travellers who used the place. The trip
+     * planner ranks its candidates by the same formula ({@code quality} in the worker's candidates.py).
+     */
+    static double standing(Place place, PlaceTrendingRow use) {
+        double used = 0.1 * Math.min(1, Math.log1p(people(use)) / Math.log1p(FULL_USE));
+        ReviewConfidence confidence = confidence(place);
+        if (confidence.steady() == null) return used;
+        double volume = Math.min(1, Math.log1p(place.getReviewCount()) / Math.log1p(3000));
+        return 0.6 * confidence.steady().doubleValue() / 5 + 0.4 * volume - ("low".equals(confidence.conf()) ? 0.1 : 0) + used;
+    }
+
+    /** Whether the name holds every asked word, accents and case aside. */
+    static boolean hasEveryWord(String name, String words) {
+        if (name == null || words == null) return false;
+        Set<String> nameWords = Set.of(foldedWords(name));
+        for (String word : foldedWords(words)) {
+            if (!word.isEmpty() && !nameWords.contains(word)) return false;
+        }
+        return true;
+    }
+
+    private static String[] foldedWords(String text) {
+        return Arrays.stream(normalize(text).replaceAll("['’]", "").replaceAll("[^a-z0-9]+", " ").trim().split(" "))
+                .distinct().toArray(String[]::new);
+    }
+
+    private static ReviewConfidence confidence(Place place) {
+        return ReviewConfidence.of(place.getReviewRating(), place.getReviewCount(), place.getReviewsPerRating(),
+                place.getTripUseCount(), place.getCheckinCount());
+    }
+
     private void collect(Map<UUID, Place> found, List<Place> candidates, Anchor anchor, int limit) {
         for (Place place : candidates) {
             if (found.size() >= limit) return;
             if (isPublic(place) && inArea(place, anchor.area())) found.putIfAbsent(place.getId(), place);
         }
+    }
+
+    /**
+     * Where app travellers actually go around the anchor: places two different people planned
+     * themselves or checked in at in the last year, most used first. The one source here that a
+     * venue cannot buy, so it is what a doubtful score is checked against. A dish word matches the
+     * name, the menu or the description.
+     */
+    private Map<String, Object> travellerFavourites(AssistantTurn turn, Trip trip, Map<String, Object> args) {
+        Anchor anchor = anchor(turn, trip, args);
+        PlaceQuery request = PlaceQuery.of(text(args.get("query")), strings(args.get("types")), text(args.get("kind")));
+        double radius = clamp(number(args.get("radius_km")),
+                anchor.nearActivity() ? NEAR_ACTIVITY_RADIUS_KM : DEFAULT_RADIUS_KM, 0.5, MAX_RADIUS_KM);
+        int limit = (int) clamp(number(args.get("limit")), MAX_PLACES, 1, MAX_FAVOURITES);
+        Map<UUID, PlaceTrendingRow> use = new LinkedHashMap<>();
+        for (PlaceTrendingRow row : places.findTrendingByTravellers(anchor.lat(), anchor.lng(),
+                BigDecimal.valueOf(radius * 1000), request.groups(), USE_DAYS, FAVOURITES_FETCH)) {
+            use.put(row.getPlaceId(), row);
+        }
+        Map<UUID, Place> byId = new HashMap<>();
+        if (!use.isEmpty()) places.findByIds(new ArrayList<>(use.keySet())).forEach(place -> byId.put(place.getId(), place));
+        LocalDate hoursOn = anchor.date() != null ? anchor.date()
+                : LocalDate.now(trip == null ? LOCAL_ZONE : com.ds.goroute.service.time.TripTimeZones.zoneOf(trip));
+        List<Map<String, Object>> rows = new ArrayList<>(use.keySet().stream().map(byId::get)
+                .filter(place -> place != null && isPublic(place) && inArea(place, anchor.area()))
+                .filter(place -> ofKind(place, request.subTypes()) && serves(place, request.words()))
+                .limit(limit)
+                .map(place -> placeRow(place, anchor, hoursOn, false, use.get(place.getId())))
+                .toList());
+        AssistantPlaceNames.localizeRows(places, rows, turn.getLocale());
+        Map<String, Object> out = new LinkedHashMap<>();
+        putNear(out, anchor);
+        out.put("radiusKm", radius);
+        out.put("hoursOn", hoursOn);
+        out.put("places", rows);
+        out.put("note", rows.isEmpty()
+                ? "No place here was used by two app travellers for this ask: app use says nothing, judge on the other evidence."
+                : "travellers = different people in the last year who planned the place themselves or checked in; "
+                + "trips the AI made are not counted. A handful is a hint, not proof.");
+        return out;
+    }
+
+    private static boolean ofKind(Place place, List<String> subTypes) {
+        return subTypes == null || subTypes.isEmpty()
+                || place.getSubTypes() != null && Stream.of(place.getSubTypes()).anyMatch(subTypes::contains);
+    }
+
+    private static boolean serves(Place place, String words) {
+        if (words == null) return true;
+        List<String> dishes = PlaceAiFacts.menuHighlights(place.getMenu(), MENU_DISHES_READ);
+        return hasEveryWord(place.getTitle(), words) || hasEveryWord(place.getAiDescription(), words)
+                || dishes != null && dishes.stream().anyMatch(dish -> hasEveryWord(dish, words));
     }
 
     private Map<String, Object> placeDetails(AssistantTurn turn, Map<String, Object> args) {
@@ -284,7 +475,9 @@ public class AssistantToolService {
         putIfPresent(out, "address", place.getAddress());
         putIfPresent(out, "rating", place.getReviewRating());
         putIfPresent(out, "reviews", place.getReviewCount());
-        putUsage(out, place);
+        putConfidence(out, place);
+        putTravellers(out, travellerUse(List.of(place)).get(place.getId()));
+        putIfPresent(out, "appReviews", appReviews(turn, place));
         putIfPresent(out, "price", PlaceAiFacts.priceLabel(place.getPriceRange(), place.getAttributes()));
         putIfPresent(out, "tags", emptyToNull(PlaceAiFacts.aboutTags(place.getAbout())));
         putIfPresent(out, "hours", weeklyHours(place.getOpenHours()));
@@ -296,13 +489,48 @@ public class AssistantToolService {
         return out;
     }
 
+    /**
+     * What app members wrote about the place, without who wrote it: how many reviews the asker
+     * may see (the same list as the place's page, so blocks and take-downs apply) and the two
+     * latest. Null when there is none.
+     */
+    private Map<String, Object> appReviews(AssistantTurn turn, Place place) {
+        List<UserReviewResponse> reviews = reviewService.getPlaceReviews(place.getId(), turn.getUserId(), 0, MAX_APP_REVIEWS);
+        if (reviews == null || reviews.isEmpty()) return null;
+        List<Map<String, Object>> latest = new ArrayList<>();
+        for (UserReviewResponse review : reviews.subList(0, Math.min(2, reviews.size()))) {
+            Map<String, Object> row = new LinkedHashMap<>();
+            putIfPresent(row, "rating", review.getOverallRating());
+            putIfPresent(row, "text", truncate(review.getText(), 160));
+            if (review.getCreatedAt() != null) row.put("at", review.getCreatedAt().toLocalDate());
+            latest.add(row);
+        }
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("count", reviews.size());
+        out.put("latest", latest);
+        return out;
+    }
+
+    /**
+     * The provider failed 8 of 10 calls in the measured chats (prod 2026-12) while a second call
+     * moments later answered, so it is asked twice. Still nothing: {@code unavailable}, with the
+     * destination guide's own words on the season when it has any, so the model says there is no
+     * forecast instead of failing the answer or inventing one.
+     */
     private Map<String, Object> weather(AssistantTurn turn, Trip trip, Map<String, Object> args) {
         Anchor anchor = anchor(turn, trip, args);
-        CityWeatherResponse weather = weatherService.getCurrentWeather(anchor.lat(), anchor.lng());
+        CityWeatherResponse weather = currentWeather(anchor);
+        if (weather == null) weather = currentWeather(anchor);
         Map<String, Object> out = new LinkedHashMap<>();
-        out.put("near", anchor.label());
+        putNear(out, anchor);
         if (anchor.date() != null) out.put("askedDate", anchor.date());
-        if (weather == null) return error("Weather is unavailable right now");
+        if (weather == null) {
+            out.put("unavailable", true);
+            if (anchor.area() != null) putIfPresent(out, "season", truncate(guideSections(anchor.area().getDescription()).get("SEASON"), 400));
+            out.put("note", "No forecast could be read right now. Say so; do not state temperatures or rain. "
+                    + "'season' is the destination guide's general text, not a forecast.");
+            return out;
+        }
         Map<String, Object> now = new LinkedHashMap<>();
         putIfPresent(now, "tempC", weather.getTemperatureC());
         putIfPresent(now, "condition", weather.getCondition());
@@ -324,6 +552,15 @@ public class AssistantToolService {
         return out;
     }
 
+    private CityWeatherResponse currentWeather(Anchor anchor) {
+        try {
+            return weatherService.getCurrentWeather(anchor.lat(), anchor.lng());
+        } catch (BusinessException e) {
+            log.warn("Assistant: weather unavailable for {},{}: {}", anchor.lat(), anchor.lng(), e.getMessage());
+            return null;
+        }
+    }
+
     /**
      * Published events around the anchor between two dates (a trip day, or {@code from}/{@code to}),
      * optionally of some categories and with words in the title. When the asked window has
@@ -343,7 +580,7 @@ public class AssistantToolService {
 
         List<Map<String, Object>> rows = findEvents(anchor, zone, from, to, categories, words);
         Map<String, Object> out = new LinkedHashMap<>();
-        out.put("near", anchor.label());
+        putNear(out, anchor);
         if (from != null) out.put("window", from + ".." + to);
         if (rows.isEmpty() && (from != null || categories != null || words != null)) {
             List<Map<String, Object>> upcoming = findEvents(anchor, zone, null, null, null, null);
@@ -432,7 +669,7 @@ public class AssistantToolService {
             rows.add(row);
         }
         Map<String, Object> out = new LinkedHashMap<>();
-        out.put("near", anchor.label());
+        putNear(out, anchor);
         out.put("meetups", rows);
         if (rows.isEmpty()) {
             out.put("note", "No open meetup nearby right now. The user can host one themselves in the app (Home > Hoạt động).");
@@ -512,7 +749,7 @@ public class AssistantToolService {
         }
         putIfPresent(out, "askerShare", overview.getMyShare());
         putIfPresent(out, "askerPaidOrSettled", overview.getMyPaid());
-        out.put("note", "Totals from expenses members logged in the app; who owes whom is on the trip's Budget tab.");
+        out.put("note", "Totals from expenses members logged in the app; who owes whom is on the trip's Expenses tab.");
         return out;
     }
 
@@ -581,7 +818,7 @@ public class AssistantToolService {
             found = tripService.getPublicTripsWithPlace(placeId, 0, limit + 1, turn.getUserId());
         } else {
             Anchor anchor = anchor(turn, trip, args);
-            out.put("near", anchor.label());
+            putNear(out, anchor);
             found = tripService.searchPublicTrips(anchor.lat(), anchor.lng(), BigDecimal.valueOf(PUBLIC_TRIP_RADIUS_KM),
                     null, words, false, null, false, words == null, null, 0, limit + 1, turn.getUserId(), turn.getUserId());
         }
@@ -855,7 +1092,7 @@ public class AssistantToolService {
         } else {
             String city = text(args.get("city"));
             if (city == null) throw new IllegalArgumentException("Give destination_id or city");
-            area = areas.findBestMatch(normalize(city)).flatMap(found -> areas.findById(found.getId()))
+            area = AssistantCities.find(areas, city)
                     .orElseThrow(() -> new IllegalArgumentException("Unknown destination: " + city));
         }
         Map<String, Object> out = destinationRow(area);
@@ -897,8 +1134,14 @@ public class AssistantToolService {
      * activity, a named city, a trip day, the trip. {@code nearActivity} marks an anchor that is
      * one exact point (a stop, the asker), around which a search stays within walking or a short
      * ride ({@link #NEAR_ACTIVITY_RADIUS_KM}) rather than covering a whole destination.
+     * {@code fromMap} marks a city the catalogue has no destination for, placed by the map: its
+     * label is the map's name and the answer says so ({@code nearSource: "map"}).
      */
-    record Anchor(BigDecimal lat, BigDecimal lng, LocationImage area, String label, LocalDate date, boolean nearActivity) {
+    record Anchor(BigDecimal lat, BigDecimal lng, LocationImage area, String label, LocalDate date, boolean nearActivity,
+                  boolean fromMap) {
+        Anchor(BigDecimal lat, BigDecimal lng, LocationImage area, String label, LocalDate date, boolean nearActivity) {
+            this(lat, lng, area, label, date, nearActivity, false);
+        }
     }
 
     /**
@@ -907,6 +1150,10 @@ public class AssistantToolService {
      * 17 km from the trip's destination got the destination's restaurants. {@code day} still gives
      * the date (opening hours, the events window). Without a known position it is an error, never
      * a silent fall back to the city: that fall back is the wrong answer this argument exists for.
+     *
+     * <p>A city is a catalogue destination only on a strict name match ({@link AssistantCities});
+     * any other city is looked up on the map and anchors on that point, so Bangkok is no longer
+     * answered with Cao Bằng and Furano is no longer an error.
      */
     Anchor anchor(AssistantTurn turn, Trip trip, Map<String, Object> args) {
         if (isTrue(args.get("near_me"))) {
@@ -934,10 +1181,21 @@ public class AssistantToolService {
         }
         String city = text(args.get("city"));
         if (city != null) {
-            LocationImage area = areas.findBestMatch(normalize(city)).flatMap(found -> areas.findById(found.getId()))
+            LocationImage area = AssistantCities.find(areas, city)
                     .filter(found -> found.getLatitude() != null && found.getLongitude() != null)
-                    .orElseThrow(() -> new IllegalArgumentException("Unknown destination: " + city));
-            return new Anchor(area.getLatitude(), area.getLongitude(), area, area.getFullAddress(), null, false);
+                    .orElse(null);
+            if (area != null) {
+                return new Anchor(area.getLatitude(), area.getLongitude(), area, area.getFullAddress(), null, false);
+            }
+            AssistantMapPlace onMap = mapSearch.geocode(city);
+            if (onMap == null) {
+                return AssistantCities.findWider(areas, city)
+                        .filter(found -> found.getLatitude() != null && found.getLongitude() != null)
+                        .map(found -> new Anchor(found.getLatitude(), found.getLongitude(), found, found.getFullAddress(),
+                                null, false))
+                        .orElseThrow(() -> new IllegalArgumentException("Unknown destination: " + city));
+            }
+            return new Anchor(onMap.lat(), onMap.lng(), areaFor(onMap.lat(), onMap.lng()), onMap.name(), null, false, true);
         }
         if (trip == null) throw new IllegalArgumentException("Say which city (argument city), or pick one of the user's trips");
         Integer day = integer(args.get("day"));
@@ -1011,7 +1269,7 @@ public class AssistantToolService {
         return localized != null ? localized : place.getTitle();
     }
 
-    private Map<String, Object> placeRow(Place place, Anchor anchor, LocalDate hoursOn, boolean padding) {
+    private Map<String, Object> placeRow(Place place, Anchor anchor, LocalDate hoursOn, boolean padding, PlaceTrendingRow use) {
         Map<String, Object> row = new LinkedHashMap<>();
         row.put("id", place.getId());
         row.put("name", place.getTitle());
@@ -1023,7 +1281,8 @@ public class AssistantToolService {
         }
         putIfPresent(row, "rating", place.getReviewRating());
         putIfPresent(row, "reviews", place.getReviewCount());
-        putUsage(row, place);
+        putConfidence(row, place);
+        putTravellers(row, use);
         putIfPresent(row, "price", PlaceAiFacts.priceLabel(place.getPriceRange(), place.getAttributes()));
         putIfPresent(row, "tags", emptyToNull(PlaceAiFacts.aboutTags(place.getAbout())));
         putIfPresent(row, "hours", dayHours(place.getOpenHours(), hoursOn));
@@ -1033,13 +1292,22 @@ public class AssistantToolService {
         }
         if (food) putIfPresent(row, "menu", emptyToNull(PlaceAiFacts.menuHighlights(place.getMenu(), 4)));
         putIfPresent(row, "desc", truncate(place.getAiDescription(), 140));
+        putIfPresent(row, "area", areaOf(place.getAddress()));
         return row;
     }
 
+    /** The ward or district of "2 P. Nhà Chung, Hoàn Kiếm, Hà Nội": the part after the street. */
+    static String areaOf(String address) {
+        String[] parts = address == null ? new String[0] : address.split(",");
+        return parts.length < 3 ? null : parts[1].trim();
+    }
+
     /**
-     * A place only the map knows: name, address and distance, nothing the catalogue would add
-     * (rating, hours, usage). The worker keeps the row by its id and rebuilds the card from it, so
-     * the model never writes coordinates.
+     * A place only the map knows: name, address and distance, plus the map's own score, review
+     * count and category when it gave them (Google Maps does), with the same confidence signal as
+     * a catalogue row from those two numbers. Nothing the catalogue would add (hours, usage). The
+     * worker keeps the row by its id and rebuilds the card from it, so the model never writes
+     * coordinates.
      */
     private static Map<String, Object> mapRow(AssistantMapPlace place, Anchor anchor) {
         Map<String, Object> row = new LinkedHashMap<>();
@@ -1047,6 +1315,10 @@ public class AssistantToolService {
         row.put("source", "map");
         row.put("name", place.name());
         putIfPresent(row, "address", place.address());
+        putIfPresent(row, "category", place.category());
+        putIfPresent(row, "rating", place.rating());
+        putIfPresent(row, "reviews", place.reviews());
+        ReviewConfidence.of(place.rating(), place.reviews(), null, null, null).putInto(row);
         row.put("distanceKm", round(haversineKm(anchor.lat(), anchor.lng(), place.lat(), place.lng()), 1));
         row.put("lat", place.lat());
         row.put("lng", place.lng());
@@ -1057,6 +1329,21 @@ public class AssistantToolService {
      * How many app travellers used the place: distinct trips that plan it and check-ins there.
      * This, not the Google rating, is what "popular" means in answers.
      */
+    /** {@code conf} / {@code why}, and {@code stars}: the share of 5-star and of 1-2-star votes when known. */
+    private static void putConfidence(Map<String, Object> row, Place place) {
+        ReviewConfidence confidence = confidence(place);
+        confidence.putInto(row);
+        if (confidence.fiveStarShare() != null) {
+            row.put("stars", Map.of("five", round(confidence.fiveStarShare(), 2), "low", round(confidence.lowStarShare(), 2)));
+        }
+    }
+
+    /** App use in people ({@link #travellerUse}); absent when nobody used the place. */
+    private static void putTravellers(Map<String, Object> row, PlaceTrendingRow use) {
+        if (people(use) == 0) return;
+        row.put("travellers", Map.of("planned", use.getTripCount(), "checkedIn", use.getCheckinCount()));
+    }
+
     private static void putUsage(Map<String, Object> row, Place place) {
         putIfPresent(row, "trips", place.getTripUseCount());
         putIfPresent(row, "checkins", place.getCheckinCount());
@@ -1239,6 +1526,11 @@ public class AssistantToolService {
 
     private static <T> List<T> emptyToNull(List<T> values) {
         return values == null || values.isEmpty() ? null : values;
+    }
+
+    private static void putNear(Map<String, Object> out, Anchor anchor) {
+        out.put("near", anchor.label());
+        if (anchor.fromMap()) out.put("nearSource", "map");
     }
 
     private static void putIfPresent(Map<String, Object> row, String key, Object value) {

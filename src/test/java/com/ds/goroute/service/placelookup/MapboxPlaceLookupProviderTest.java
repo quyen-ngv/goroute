@@ -59,6 +59,17 @@ class MapboxPlaceLookupProviderTest {
     }
 
     @Test
+    void anAreaIsLookedUpThroughTheGeocoder() throws Exception {
+        when(budget.tryAcquire(MapBillingApi.GEOCODE)).thenReturn(new MapBudgetGuard.Decision(true, null));
+        when(mapbox.geocodeAreas("Sapporo", null, null, "vi", 10)).thenReturn(objectMapper.readTree(
+                ANSWER.replace("Chùa Cầu", "Sapporo")));
+
+        assertThat(provider.searchAreas("Sapporo")).extracting(PlaceHit::name).containsExactly("Sapporo");
+        verify(mapbox, never()).forward(any(), any(), any(), any(), anyInt());
+        verify(cache).upsertResponse(anyString(), eq("RESEARCH_AREA"), eq("MAPBOX"), anyString(), any());
+    }
+
+    @Test
     void answersTheSameSearchFromTheCacheWithoutSpendingBudget() {
         when(cache.findResponse(anyString(), any())).thenReturn(ANSWER);
 

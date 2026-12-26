@@ -1,5 +1,8 @@
 package com.ds.goroute.service.assistant;
 
+import com.ds.goroute.constant.ErrorConstant;
+import com.ds.goroute.exception.BusinessException;
+import com.ds.goroute.dto.response.UserReviewResponse;
 import com.ds.goroute.dto.response.PlaceResponse;
 import com.ds.goroute.dto.response.PublicTripResponse;
 import com.ds.goroute.dto.response.UserCheckinResponse;
@@ -8,6 +11,7 @@ import com.ds.goroute.entity.AssistantTurn;
 import com.ds.goroute.entity.LocationImage;
 import com.ds.goroute.entity.Place;
 import com.ds.goroute.entity.PlaceTranslation;
+import com.ds.goroute.entity.PlaceTrendingRow;
 import com.ds.goroute.entity.Trip;
 import com.ds.goroute.localevent.service.LocalEventPublicService;
 import com.ds.goroute.meetup.service.MeetupService;
@@ -44,6 +48,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -115,13 +121,15 @@ class AssistantToolServiceTest {
                 eq(PlaceSearchSort.POPULARITY), isNull(), isNull(), isNull(), eq(false), isNull(), eq(0), anyInt()))
                 .thenReturn(List.of(PlaceResponse.builder().id(lake).build()));
         when(places.findByIds(anyList())).thenReturn(List.of(place(lake, "Hồ Xuân Hương", 120, 45)));
+        when(places.findTravellerUse(any(), anyInt())).thenReturn(List.of(new PlaceTrendingRow(lake, 31, 12, false)));
 
         Map<String, Object> out = service.execute(TURN, "search_places", Map.of("kind", "sight", "sort", "popular"));
 
         @SuppressWarnings("unchecked")
         List<Map<String, Object>> rows = (List<Map<String, Object>>) out.get("places");
         assertThat(rows).singleElement().satisfies(row -> assertThat(row)
-                .containsEntry("trips", 120).containsEntry("checkins", 45));
+                .containsEntry("travellers", Map.of("planned", 31, "checkedIn", 12))
+                .doesNotContainKeys("trips", "checkins"));
         verify(places, never()).findActiveForAiInArea(any(), any(), any(), any(), any(), anyInt());
     }
 
@@ -406,5 +414,225 @@ class AssistantToolServiceTest {
         @SuppressWarnings("unchecked")
         List<Map<String, Object>> rows = (List<Map<String, Object>>) out.get("places");
         assertThat(rows).singleElement().satisfies(row -> assertThat(row).containsEntry("name", "Cơm Nhà"));
+    }
+
+    @Test
+    void aMapRowCarriesItsScoreCategoryAndHowFarTheScoreCanBeTrusted() {
+        AssistantMapPlace venue = new AssistantMapPlace("GOOGLE", "ChIJ1", "Bún Chả Cá 109", "109 Nguyễn Chí Thanh",
+                new BigDecimal("11.945000"), new BigDecimal("108.442000"), new BigDecimal("5.0"), 102, "Noodle shop");
+        when(mapSearch.search(eq(ASKER), eq("bún chả cá 109"), any(), any(), anyDouble(), anyDouble(), anyCollection(), any()))
+                .thenReturn(new AssistantMapSearch.Result(PlaceLookupProviderType.GOOGLE, List.of(venue)));
+
+        Map<String, Object> out = service.execute(TURN, "search_places", Map.of("query", "bún chả cá 109"));
+
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> rows = (List<Map<String, Object>>) out.get("places");
+        assertThat(rows).singleElement().satisfies(row -> assertThat(row)
+                .containsEntry("rating", new BigDecimal("5.0")).containsEntry("reviews", 102)
+                .containsEntry("category", "Noodle shop").containsEntry("conf", "low")
+                .containsEntry("why", List.of("nearly_all_5_star", "high_score_small_sample")));
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void aDishManyPlacesCarryIsAnsweredWithTheBestKnownOnes() {
+        Place small = rated("Phở Treo", "4.6", 117);
+        Place smaller = rated("Phở Mão", "4.4", 120);
+        Place known = rated("Phở Thìn Bờ Hồ", "4.2", 3537);
+        Place other = rated("Ngọc Sơn", "4.4", 13131);
+        Map<UUID, Place> all = Stream.of(small, smaller, known, other).collect(Collectors.toMap(Place::getId, p -> p));
+        when(places.findByIds(anyList())).thenAnswer(call -> ((List<UUID>) call.getArgument(0)).stream().map(all::get).toList());
+        whenSearched("phở", PlaceSearchSort.RELEVANCE, small, smaller);
+        whenSearched("phở", PlaceSearchSort.POPULARITY, other, known);
+        whenSearched("phở", PlaceSearchSort.RATING, small);
+
+        Map<String, Object> out = service.execute(TURN, "search_places", Map.of("query", "phở", "limit", 2));
+
+        assertThat((List<Map<String, Object>>) out.get("places")).extracting(row -> row.get("name"))
+                .containsExactly("Phở Thìn Bờ Hồ", "Phở Treo");
+    }
+
+    @Test
+    void thirtyPerfectVotesDoNotBeatAKnownPlaceAndTravellersCount() {
+        Place perfect = rated("Quán Mới", "5.0", 30);
+        Place known = rated("Quán Quen", "4.4", 2500);
+        PlaceTrendingRow twenty = new PlaceTrendingRow(perfect.getId(), 12, 8, false);
+
+        assertThat(AssistantToolService.standing(known, null)).isGreaterThan(AssistantToolService.standing(perfect, twenty));
+        assertThat(AssistantToolService.standing(perfect, twenty) - AssistantToolService.standing(perfect, null))
+                .isCloseTo(0.1, org.assertj.core.data.Offset.offset(0.001));
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void travellerFavouritesKeepTheMostUsedOrderAndMatchADishOnTheMenu() {
+        Place noodle = rated("Bà Tuyết", "4.3", 900);
+        noodle.setMenu("[\"Bún chả\", \"Nem cua bể\"]");
+        Place byName = rated("Bún Chả Hương Liên", "4.1", 9000);
+        Place other = rated("Phở Thìn", "4.2", 3000);
+        when(places.findTrendingByTravellers(any(), any(), any(), any(), eq(365), anyInt())).thenReturn(List.of(
+                new PlaceTrendingRow(other.getId(), 40, 9, false), new PlaceTrendingRow(byName.getId(), 20, 5, false),
+                new PlaceTrendingRow(noodle.getId(), 3, 0, false)));
+        when(places.findByIds(anyList())).thenReturn(List.of(noodle, byName, other));
+
+        Map<String, Object> out = service.execute(TURN, "get_traveller_favourites", Map.of("query", "bún chả"));
+
+        assertThat((List<Map<String, Object>>) out.get("places")).extracting(row -> row.get("name"))
+                .startsWith("Bún Chả Hương Liên").doesNotContain("Phở Thìn");
+        assertThat(((List<Map<String, Object>>) out.get("places")).get(0))
+                .containsEntry("travellers", Map.of("planned", 20, "checkedIn", 5));
+    }
+
+    private void whenSearched(String words, PlaceSearchSort sort, Place... found) {
+        when(placeService.searchPlaces(eq(words), any(), any(), any(), isNull(), any(), any(), isNull(), eq(sort),
+                isNull(), isNull(), isNull(), eq(false), isNull(), eq(0), anyInt()))
+                .thenReturn(Stream.of(found).map(place -> PlaceResponse.builder().id(place.getId()).build()).toList());
+    }
+
+    private static Place rated(String name, String rating, int reviews) {
+        Place place = place(UUID.randomUUID(), name, 0, 0);
+        place.setReviewRating(new BigDecimal(rating));
+        place.setReviewCount(reviews);
+        return place;
+    }
+
+    @Test
+    void readsTheDistrictOfAnAddress() {
+        assertThat(AssistantToolService.areaOf("2 P. Nhà Chung, Hoàn Kiếm, Hà Nội 111000, Vietnam")).isEqualTo("Hoàn Kiếm");
+        assertThat(AssistantToolService.areaOf("Hà Nội, Vietnam")).isNull();
+        assertThat(AssistantToolService.areaOf(null)).isNull();
+    }
+
+    @Test
+    void aNameWithNoWholeMatchInTheCatalogueIsAnsweredFromTheMapAlone() {
+        UUID other = UUID.randomUUID();
+        when(placeService.searchPlaces(eq("đại nội"), any(), any(), any(), isNull(), any(), any(), isNull(),
+                eq(PlaceSearchSort.RELEVANCE), isNull(), isNull(), isNull(), eq(false), isNull(), eq(0), anyInt()))
+                .thenReturn(List.of(PlaceResponse.builder().id(other).build()));
+        when(places.findByIds(anyList())).thenReturn(List.of(place(other, "Đại Lải Quán", 2, 0)));
+        AssistantMapPlace citadel = new AssistantMapPlace("GOOGLE", "ChIJ2", "Đại Nội Huế", "Phú Hậu",
+                new BigDecimal("11.946000"), new BigDecimal("108.441000"));
+        when(mapSearch.search(eq(ASKER), eq("Đại Nội"), any(), any(), anyDouble(), anyDouble(), anyCollection(), any()))
+                .thenReturn(new AssistantMapSearch.Result(PlaceLookupProviderType.GOOGLE, List.of(citadel)));
+
+        Map<String, Object> out = service.execute(TURN, "search_places", Map.of("query", "Đại Nội"));
+
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> rows = (List<Map<String, Object>>) out.get("places");
+        assertThat(rows).extracting(row -> row.get("name")).containsExactly("Đại Nội Huế");
+    }
+
+    @Test
+    void aStayAskedWithoutANameGoesToTheMapAndKeepsOnlyStays() {
+        AssistantMapPlace hotel = new AssistantMapPlace("GOOGLE", "ChIJ3", "Dalat Palace", "2 Trần Phú",
+                new BigDecimal("11.940000"), new BigDecimal("108.440000"), new BigDecimal("4.5"), 2100, "Hotel");
+        AssistantMapPlace diner = new AssistantMapPlace("GOOGLE", "ChIJ4", "Ốc Bà Tư", "5 Hai Bà Trưng",
+                new BigDecimal("11.941000"), new BigDecimal("108.441000"), new BigDecimal("4.4"), 900, "Seafood restaurant");
+        when(mapSearch.search(eq(ASKER), eq("hotel"), any(), any(), anyDouble(), anyDouble(), anyCollection(), any()))
+                .thenReturn(new AssistantMapSearch.Result(PlaceLookupProviderType.GOOGLE, List.of(hotel, diner)));
+
+        Map<String, Object> out = service.execute(TURN, "search_places", Map.of("kind", "stay"));
+
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> rows = (List<Map<String, Object>>) out.get("places");
+        assertThat(rows).extracting(row -> row.get("name")).containsExactly("Dalat Palace");
+        assertThat(rows.get(0)).doesNotContainKey("conf");
+    }
+
+    @Test
+    void aKindAloneNeverAsksTheMap() {
+        service.execute(TURN, "search_places", Map.of("query", "quán cà phê yên tĩnh"));
+
+        verify(mapSearch, never()).search(any(), any(), any(), any(), anyDouble(), anyDouble(), anyCollection(), any());
+    }
+
+    @Test
+    void sortByRatingPutsASteadyScoreAboveAPerfectOneFromFewReviews() {
+        UUID fresh = UUID.randomUUID();
+        UUID proven = UUID.randomUUID();
+        when(placeService.searchPlaces(isNull(), any(), any(), any(), isNull(), any(), any(), isNull(),
+                eq(PlaceSearchSort.RATING), isNull(), isNull(), isNull(), eq(false), isNull(), eq(0),
+                eq(6 * 4 * AssistantToolService.RATING_FETCH_FACTOR)))
+                .thenReturn(List.of(PlaceResponse.builder().id(fresh).build(), PlaceResponse.builder().id(proven).build()));
+        Place perfect = place(fresh, "Quán Mới", 0, 0);
+        perfect.setReviewRating(new BigDecimal("5.0"));
+        perfect.setReviewCount(102);
+        Place steady = place(proven, "Quán Lâu Năm", 40, 9);
+        steady.setReviewRating(new BigDecimal("4.8"));
+        steady.setReviewCount(3000);
+        when(places.findByIds(anyList())).thenReturn(List.of(perfect, steady));
+
+        Map<String, Object> out = service.execute(TURN, "search_places", Map.of("kind", "sight", "sort", "rating"));
+
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> rows = (List<Map<String, Object>>) out.get("places");
+        assertThat(rows).extracting(row -> row.get("name")).containsExactly("Quán Lâu Năm", "Quán Mới");
+        assertThat(rows.get(1)).containsEntry("conf", "low")
+                .containsEntry("why", List.of("nearly_all_5_star", "high_score_small_sample", "no_app_travellers_yet"));
+        assertThat(rows.get(0)).doesNotContainKey("conf");
+    }
+
+    @Test
+    void placeDetailsGiveTheStarSharesAndAppReviewsWithoutNames() {
+        UUID id = UUID.randomUUID();
+        Place diner = place(id, "Quán Ốc", 4, 1);
+        diner.setReviewRating(new BigDecimal("4.0"));
+        diner.setReviewCount(899);
+        diner.setReviewsPerRating("{\"1\": 163, \"2\": 27, \"3\": 39, \"4\": 96, \"5\": 574}");
+        when(places.findById(id)).thenReturn(Optional.of(diner));
+        when(reviewService.getPlaceReviews(id, ASKER, 0, 20)).thenReturn(List.of(
+                UserReviewResponse.builder().overallRating(2).text("Chờ lâu").userName("An")
+                        .createdAt(LocalDateTime.of(2026, 12, 20, 9, 0)).build(),
+                UserReviewResponse.builder().overallRating(5).text("Ốc tươi").build(),
+                UserReviewResponse.builder().overallRating(4).build()));
+
+        Map<String, Object> out = service.execute(TURN, "get_place_details", Map.of("place_id", id.toString()));
+
+        assertThat(out).containsEntry("conf", "medium").containsEntry("why", List.of("many_low_star"))
+                .containsEntry("stars", Map.of("five", 0.64, "low", 0.21));
+        @SuppressWarnings("unchecked")
+        Map<String, Object> reviews = (Map<String, Object>) out.get("appReviews");
+        assertThat(reviews).containsEntry("count", 3);
+        assertThat(reviews.get("latest")).isEqualTo(List.of(
+                Map.of("rating", 2, "text", "Chờ lâu", "at", LocalDate.of(2026, 12, 20)),
+                Map.of("rating", 5, "text", "Ốc tươi")));
+    }
+
+    @Test
+    void aWeatherFailureIsRetriedOnceThenReportedAsUnavailable() {
+        when(weatherService.getCurrentWeather(any(BigDecimal.class), any(BigDecimal.class)))
+                .thenThrow(new BusinessException(ErrorConstant.INTERNAL_SERVER_ERROR, "weather down"));
+
+        Map<String, Object> out = service.execute(TURN, "get_weather", Map.of());
+
+        assertThat(out).containsEntry("unavailable", true).containsKey("note").doesNotContainKeys("now", "forecast", "error");
+        verify(weatherService, times(2)).getCurrentWeather(any(BigDecimal.class), any(BigDecimal.class));
+    }
+
+    @Test
+    void aCityTheCatalogueLacksIsAnchoredOnTheMapAndSaysSo() {
+        LocationImage caoBang = LocationImage.builder().id(UUID.randomUUID()).fullAddress("Cao Bằng")
+                .latitude(new BigDecimal("22.66")).longitude(new BigDecimal("106.26")).build();
+        when(areas.findBestMatch("bang coc")).thenReturn(Optional.of(caoBang));
+        when(areas.findById(caoBang.getId())).thenReturn(Optional.of(caoBang));
+        when(areas.findAreaIdForPoint(any(), any())).thenReturn(Optional.empty());
+        when(mapSearch.geocode("Băng Cốc")).thenReturn(new AssistantMapPlace("MAPBOX", "m-1", "Bangkok", "Thailand",
+                new BigDecimal("13.7563"), new BigDecimal("100.5018")));
+
+        AssistantToolService.Anchor anchor = service.anchor(runningTurn(), trip(), Map.of("city", "Băng Cốc"));
+        Map<String, Object> out = service.execute(TURN, "search_places", Map.of("city", "Băng Cốc", "kind", "food"));
+
+        assertThat(anchor.lat()).isEqualByComparingTo("13.7563");
+        assertThat(anchor.label()).isEqualTo("Bangkok");
+        assertThat(anchor.fromMap()).isTrue();
+        assertThat(out).containsEntry("near", "Bangkok").containsEntry("nearSource", "map");
+    }
+
+    @Test
+    void aCityNeitherTheCatalogueNorTheMapKnowsIsAnError() {
+        when(areas.findBestMatch(any())).thenReturn(Optional.empty());
+
+        assertThat(service.execute(TURN, "search_places", Map.of("city", "Xyzzy", "kind", "food")))
+                .containsOnlyKeys("error");
     }
 }

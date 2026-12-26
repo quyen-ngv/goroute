@@ -1,6 +1,7 @@
 package com.ds.goroute.entity;
 
 import com.ds.goroute.type.ExpenseCategory;
+import com.ds.goroute.type.PaymentSource;
 import com.ds.goroute.type.SplitMethod;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -37,6 +38,8 @@ public class Expense {
     private SplitMethod splitMethod;
     /** Paid from the trip fund (V314): its payer row is the fund's holder at the time. */
     private UUID fundId;
+    /** Cash, card, e-wallet... (V326). Null when the person did not say. */
+    private PaymentSource paymentSource;
     private UUID createdBy;
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;

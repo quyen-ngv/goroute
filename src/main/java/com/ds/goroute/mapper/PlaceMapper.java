@@ -8,6 +8,7 @@ import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 
 import java.math.BigDecimal;
+import java.util.Collection;
 import java.util.List;
 import java.util.UUID;
 
@@ -59,6 +60,9 @@ public interface PlaceMapper {
     /**
      * Public places within {@code radiusMeters} that trips or check-ins used in the last
      * {@code days} days, most used first (the {@code PlaceProminence} score over the window).
+     *
+     * @param byTraveller count distinct people instead of trips and check-ins, keep only places
+     *                    two different people used, and leave out trips made from a Pengoo card
      */
     List<PlaceTrendingRow> findTrendingUsage(@Param("latitude") BigDecimal latitude,
                                              @Param("longitude") BigDecimal longitude,
@@ -66,8 +70,12 @@ public interface PlaceMapper {
                                              @Param("placeGroups") List<String> placeGroups,
                                              @Param("days") int days,
                                              @Param("excludeAiTrips") boolean excludeAiTrips,
+                                             @Param("byTraveller") boolean byTraveller,
                                              @Param("includePromoted") boolean includePromoted,
                                              @Param("limit") int limit);
+
+    /** {@code tripCount} / {@code checkinCount} in people; places nobody used are not returned. */
+    List<PlaceTrendingRow> findTravellerUse(@Param("ids") Collection<UUID> ids, @Param("days") int days);
 
     int updatePromotion(@Param("id") UUID id, @Param("days") Integer days, @Param("priority") int priority);
 

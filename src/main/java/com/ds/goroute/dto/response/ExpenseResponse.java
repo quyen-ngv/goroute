@@ -53,4 +53,7 @@ public class ExpenseResponse {
     /** Paid from the trip fund; its payer is the fund's holder (V314). */
     private Boolean paidFromFund;
     private UUID fundId;
+
+    /** CASH, CARD, E_WALLET, BANK_TRANSFER or OTHER; null when not said. */
+    private String paymentSource;
 }

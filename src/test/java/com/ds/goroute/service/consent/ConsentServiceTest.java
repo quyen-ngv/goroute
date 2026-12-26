@@ -119,6 +119,16 @@ class ConsentServiceTest {
     }
 
     @Test
+    void theTestPhaseSwitchReportsYesForEveryoneWithoutRecordingIt() {
+        when(config.getBoolean(BusinessConfigKey.LEGAL_ANALYTICS_FORCE_GRANTED)).thenReturn(true);
+        assertThat(service.state(USER).getAnalytics()).isTrue();
+
+        when(consents.findLatestByUser(USER)).thenReturn(List.of(row(ConsentPurpose.ANALYTICS, false, null)));
+        assertThat(service.state(USER).getAnalytics()).isTrue();
+        verify(consents, never()).insert(any());
+    }
+
+    @Test
     void anOlderTermsVersionAsksAgain() {
         when(consents.findLatestByUser(USER)).thenReturn(List.of(
                 row(ConsentPurpose.TERMS, true, "1.0"),

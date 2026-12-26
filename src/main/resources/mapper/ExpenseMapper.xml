@@ -20,6 +20,7 @@
         <result column="expense_date" property="expenseDate" jdbcType="TIMESTAMP"/>
         <result column="split_method" property="splitMethod" jdbcType="VARCHAR"/>
         <result column="fund_id" property="fundId" javaType="java.util.UUID" jdbcType="OTHER"/>
+        <result column="payment_source" property="paymentSource" jdbcType="VARCHAR"/>
         <result column="created_by" property="createdBy" javaType="java.util.UUID" jdbcType="OTHER"/>
         <result column="created_at" property="createdAt" jdbcType="TIMESTAMP"/>
         <result column="updated_at" property="updatedAt" jdbcType="TIMESTAMP"/>
@@ -28,7 +29,7 @@
     <insert id="insert" parameterType="com.ds.goroute.entity.Expense">
         INSERT INTO expenses (id, trip_id, activity_id, amount, currency, exchange_rate, amount_in_trip_currency,
                              category, description, paid_by, paid_by_guest_name, paid_by_guest_member_id, expense_date,
-                             split_method, fund_id, created_by, created_at, updated_at)
+                             split_method, fund_id, payment_source, created_by, created_at, updated_at)
         VALUES (#{id,javaType=java.util.UUID,jdbcType=OTHER}, #{tripId,javaType=java.util.UUID,jdbcType=OTHER},
                 #{activityId,javaType=java.util.UUID,jdbcType=OTHER}, #{amount}, #{currency}, #{exchangeRate},
                 #{amountInTripCurrency},
@@ -38,6 +39,7 @@
                 COALESCE(#{expenseDate,jdbcType=TIMESTAMP}, NOW()),
                 #{splitMethod,jdbcType=VARCHAR},
                 #{fundId,javaType=java.util.UUID,jdbcType=OTHER},
+                #{paymentSource,jdbcType=VARCHAR},
                 #{createdBy,javaType=java.util.UUID,jdbcType=OTHER}, NOW(), NOW())
     </insert>
 
@@ -64,6 +66,7 @@
             expense_date = COALESCE(#{expenseDate,jdbcType=TIMESTAMP}, expense_date),
             split_method = #{splitMethod,jdbcType=VARCHAR},
             fund_id = #{fundId,javaType=java.util.UUID,jdbcType=OTHER},
+            payment_source = #{paymentSource,jdbcType=VARCHAR},
             updated_at = NOW()
         WHERE id = #{id,javaType=java.util.UUID,jdbcType=OTHER}
     </update>

@@ -24,6 +24,17 @@ public interface PlaceLookupProvider {
     List<PlaceHit> searchText(PlaceLookupQuery query);
 
     /**
+     * Countries, provinces, cities and districts of this name, never a venue: a text search
+     * answers "Sapporo" with an electronics shop near the server. Empty when the provider has no
+     * such lookup.
+     *
+     * @throws PlaceLookupException when the provider did not answer usefully
+     */
+    default List<PlaceHit> searchAreas(String name) {
+        return List.of();
+    }
+
+    /**
      * Details of one place by this provider's own ID.
      *
      * @return empty when the provider answered but has no such place

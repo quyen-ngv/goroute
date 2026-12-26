@@ -11,6 +11,7 @@ import com.ds.goroute.type.*;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ds.goroute.repository.AppConfigRepository;
+import com.ds.goroute.service.assistant.ReviewConfidence;
 import com.ds.goroute.service.placelookup.PlaceHit;
 import com.ds.goroute.service.placelookup.PlaceLookupProvider;
 import com.ds.goroute.service.placelookup.PlaceLookupProviderType;
@@ -73,6 +74,8 @@ public class AiTripGenerationService {
     private static final int MENU_ITEMS_FOR_AI = 10;
     /** Most-used places read per trending window (7 and 30 days) for one destination. */
     private static final int TRENDING_PLACES_FOR_AI = 40;
+    /** Places travellers used over the last year sent to the AI worker. */
+    private static final int YEAR_PLACES_FOR_AI = 120;
     private static final int EXTERNAL_SEARCH_RADIUS_METERS = 50_000;
     private static final int EXTERNAL_SEARCH_LIMIT = 5;
     /** Error prefix the worker reports when it stopped a run because the user ran out of AI credits. */
@@ -91,6 +94,7 @@ public class AiTripGenerationService {
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public AiTripGenerationJob create(AiTripGenerateRequest request, UUID userId, String idempotencyKey, String locale) {
         validateRequest(request);
+        request.setDestinations(AiTripStays.inTravelOrder(request.getDestinations()));
         String key = idempotencyKey == null || idempotencyKey.isBlank() ? UUID.randomUUID().toString() : idempotencyKey.trim();
         String payload = json(request);
         String hash = sha256(payload);
@@ -174,11 +178,14 @@ public class AiTripGenerationService {
     }
 
     /**
-     * The destination's places travellers used most lately, as catalogue rows plus how often:
-     * {@code tripsLast7Days}/{@code checkinsLast7Days} and the same over 30 days. Same tourist
-     * area and groups as {@link #candidates}; trips created by AI jobs are not counted, so the
-     * planner never reads its own earlier picks back as a trend. Places unused in both windows
-     * are not listed, so a new destination returns nothing.
+     * The destination's places travellers used most lately, as catalogue rows plus by how many
+     * people: {@code tripsLast7Days} (distinct trip owners) / {@code checkinsLast7Days} (distinct
+     * check-in users), the same over 30 days, and over a year as {@code plannedBy} /
+     * {@code visitedBy}. Same tourist area and groups as
+     * {@link #candidates}. Counted in people so one account cannot make a place hot, and only
+     * places two different people used in a window are listed. Trips created by AI jobs or from a
+     * Pengoo card are not counted, so the AI never reads its own earlier picks back as a trend.
+     * A new destination returns nothing.
      */
     public List<Map<String,Object>> trending(UUID jobId, String attemptId, AiTripCandidateQueryRequest request) {
         verifyAttempt(mapper.findById(jobId), attemptId);
@@ -187,16 +194,23 @@ public class AiTripGenerationService {
         BigDecimal radiusMeters = CANDIDATE_RADIUS_KM.multiply(BigDecimal.valueOf(1000));
         Map<UUID, PlaceTrendingRow> week = new HashMap<>();
         Map<UUID, PlaceTrendingRow> month = new HashMap<>();
-        for (PlaceTrendingRow row : placeRepository.findTrendingUsage(request.getLatitude(), request.getLongitude(),
-                radiusMeters, groups, PlaceTrendingPeriod.WEEK.getDays(), true, false, TRENDING_PLACES_FOR_AI)) {
+        for (PlaceTrendingRow row : placeRepository.findTrendingByTravellers(request.getLatitude(), request.getLongitude(),
+                radiusMeters, groups, PlaceTrendingPeriod.WEEK.getDays(), TRENDING_PLACES_FOR_AI)) {
             week.put(row.getPlaceId(), row);
         }
-        for (PlaceTrendingRow row : placeRepository.findTrendingUsage(request.getLatitude(), request.getLongitude(),
-                radiusMeters, groups, PlaceTrendingPeriod.MONTH.getDays(), true, false, TRENDING_PLACES_FOR_AI)) {
+        for (PlaceTrendingRow row : placeRepository.findTrendingByTravellers(request.getLatitude(), request.getLongitude(),
+                radiusMeters, groups, PlaceTrendingPeriod.MONTH.getDays(), TRENDING_PLACES_FOR_AI)) {
             month.put(row.getPlaceId(), row);
+        }
+        // The year says which places travellers settle on; the week and the month only what is new.
+        Map<UUID, PlaceTrendingRow> year = new HashMap<>();
+        for (PlaceTrendingRow row : placeRepository.findTrendingByTravellers(request.getLatitude(), request.getLongitude(),
+                radiusMeters, groups, PlaceTrendingPeriod.YEAR.getDays(), YEAR_PLACES_FOR_AI)) {
+            year.put(row.getPlaceId(), row);
         }
         Set<UUID> ids = new LinkedHashSet<>(week.keySet());
         ids.addAll(month.keySet());
+        ids.addAll(year.keySet());
         List<Map<String,Object>> result = new ArrayList<>();
         for (Place p : placeRepository.findActiveForAiInArea(request.getLatitude(), request.getLongitude(),
                 CANDIDATE_RADIUS_KM, area, groups, new ArrayList<>(ids), ids.size())) {
@@ -210,6 +224,11 @@ public class AiTripGenerationService {
             // A week's top place can miss the month's top list; the month still contains the week.
             row.put("tripsLast30Days", Math.max(weekTrips, m == null ? 0 : m.getTripCount()));
             row.put("checkinsLast30Days", Math.max(weekCheckins, m == null ? 0 : m.getCheckinCount()));
+            PlaceTrendingRow y = year.get(p.getId());
+            if (y != null) {
+                row.put("plannedBy", y.getTripCount());
+                row.put("visitedBy", y.getCheckinCount());
+            }
             result.add(row);
         }
         log.info("AI trip trending: job {} groups={} area={} -> {} places ({} this week)", jobId, groups,
@@ -361,7 +380,8 @@ public class AiTripGenerationService {
     /**
      * One catalogue place as the planner reads it. Besides identity, location and ratings it
      * carries the facts that decide a plan but used to be guessed from the name: a short price
-     * label, whitelisted "about" tags (breakfast, kids, wheelchair, veg, halal...) and dish names.
+     * label, whitelisted "about" tags (breakfast, kids, wheelchair, veg, halal...) and dish names;
+     * and how far the score can be relied on ({@code steady}, {@code conf}, {@code why}).
      */
     private Map<String, Object> catalogueRow(Place p) {
         Map<String,Object> row = new LinkedHashMap<>();
@@ -376,7 +396,14 @@ public class AiTripGenerationService {
         row.put("menuHighlights", com.ds.goroute.utils.PlaceAiFacts.menuHighlights(p.getMenu(), MENU_ITEMS_FOR_AI));
         row.put("priceRange", com.ds.goroute.utils.PlaceAiFacts.priceLabel(p.getPriceRange(), p.getAttributes()));
         row.put("tags", com.ds.goroute.utils.PlaceAiFacts.aboutTags(p.getAbout()));
+        putConfidence(row, ReviewConfidence.of(p.getReviewRating(), p.getReviewCount(), p.getReviewsPerRating(),
+                p.getTripUseCount(), p.getCheckinCount()));
         return row;
+    }
+
+    private static void putConfidence(Map<String, Object> row, ReviewConfidence confidence) {
+        if (confidence.steady() != null) row.put("steady", confidence.steady());
+        confidence.putInto(row);
     }
 
     /** The shared rule ({@link PlaceLookupRouter}); hand-built tests get it without a resolver. */
@@ -414,6 +441,9 @@ public class AiTripGenerationService {
                 row.put("googlePlaceId", hit.placeId()); row.put("title", hit.name()); row.put("address", hit.address());
                 row.put("latitude", hit.latitude()); row.put("longitude", hit.longitude());
                 row.put("placeGroup", candidate.getPlaceGroup()); row.put("category", hit.category());
+                row.put("reviewCount", hit.reviewCount()); row.put("reviewRating", hit.rating());
+                // No votes per star and no app use for a place outside the catalogue: the count-based reasons only.
+                putConfidence(row, ReviewConfidence.of(hit.rating(), hit.reviewCount(), null, null, null));
                 row.put("resolvedBy", "GOOGLE_MAPS"); row.put("resolutionStatus", "RESOLVED");
                 row.put("externalResolutionVerified", true);
                 return row;
@@ -679,6 +709,9 @@ public class AiTripGenerationService {
             if ((!social && (destination.getLatitude() == null || destination.getLongitude() == null))
                     || destination.getStartDate() == null || destination.getEndDate() == null) {
                 throw new BusinessException(ErrorConstant.INVALID_PARAMETERS, "Destination coordinates and dates are required");
+            }
+            if (destination.getEndDate().isBefore(destination.getStartDate())) {
+                throw new BusinessException(ErrorConstant.INVALID_PARAMETERS, "Destination end date must not be before its start date");
             }
         }
     }

@@ -64,7 +64,8 @@ public class MapSearchService {
     static final double PICKED_RADIUS_KM = 50;
     static final int MAX_QUERY_LENGTH = 100;
     static final int MIN_QUERY_LENGTH = 2;
-    private static final Pattern MAPBOX_ID = Pattern.compile("[A-Za-z0-9._=-]{1,255}");
+    /** Street IDs run to about 2,900 characters; answers cached before IDs were shortened still carry them. */
+    private static final Pattern MAPBOX_ID = Pattern.compile("[A-Za-z0-9._=-]{1,6000}");
 
     private final MapProviderResolver resolver;
     private final MapboxClient mapbox;
@@ -274,9 +275,14 @@ public class MapSearchService {
             return json(shape.emptyDetail());
         }
         String language = language(acceptLanguage);
-        MapPlaceCacheEntry place = findPlace(id, language);
+        String storedId = MapboxResults.shortId(id);
+        MapPlaceCacheEntry place = findPlace(storedId, language);
+        if (place == null && MapboxResults.isHashedId(id)) {
+            // Mapbox cannot be asked for a hash; a name in another language beats no place.
+            place = findPlace(storedId, null);
+        }
         if (place == null) {
-            if (!mapbox.isConfigured()) {
+            if (!mapbox.isConfigured() || MapboxResults.isHashedId(id)) {
                 return json(shape.emptyDetail());
             }
             MapBudgetGuard.Decision decision = budget.tryAcquire(MapBillingApi.SEARCH);

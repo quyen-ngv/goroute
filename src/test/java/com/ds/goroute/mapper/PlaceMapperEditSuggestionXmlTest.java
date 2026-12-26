@@ -96,4 +96,41 @@ class PlaceMapperEditSuggestionXmlTest {
         assertThat(PlaceBusinessStatus.fromStoredStatus(null)).isEqualTo(PlaceBusinessStatus.OPEN);
         assertThat(PlaceBusinessStatus.fromStoredStatus("Open now")).isEqualTo(PlaceBusinessStatus.OPEN);
     }
+
+    @Test
+    void trendingForTheAiCountsPeopleAndSkipsTripsPengooMade() {
+        String app = sql("findTrendingUsage", params(
+                "latitude", BigDecimal.ONE, "longitude", BigDecimal.ONE, "radiusMeters", BigDecimal.TEN,
+                "placeGroups", List.of(), "days", 7, "excludeAiTrips", true, "byTraveller", false,
+                "includePromoted", true, "limit", 10));
+        String ai = sql("findTrendingUsage", params(
+                "latitude", BigDecimal.ONE, "longitude", BigDecimal.ONE, "radiusMeters", BigDecimal.TEN,
+                "placeGroups", List.of(), "days", 7, "excludeAiTrips", true, "byTraveller", true,
+                "includePromoted", false, "limit", 10));
+
+        assertThat(app).contains("COUNT(DISTINCT trip_id) AS trips", "COUNT(*) AS checkins")
+                .doesNotContain("assistant_proposals", "travellers");
+        assertThat(ai).contains("COUNT(DISTINCT user_id) AS trips", "COUNT(DISTINCT c.user_id) AS checkins",
+                "ap.status = 'APPLIED' AND ap.action IN ('NEW_TRIP', 'PLAN_DAYS')", "tr.people >= 2");
+    }
+
+    @Test
+    void travellerUseCountsPeopleAndLeavesOutWhatTheAiPlanned() {
+        String use = sql("findTravellerUse", params("ids", List.of(UUID.randomUUID()), "days", 365));
+
+        assertThat(use).contains("COUNT(DISTINCT user_id) AS people", "COUNT(DISTINCT c.user_id) AS people",
+                "ai_trip_generation_jobs", "ap.action IN ('NEW_TRIP', 'PLAN_DAYS')").doesNotContain("${");
+    }
+
+    @Test
+    void aiCandidatesAreCutByTheSteadyScoreNotTheOverallScore() {
+        String ai = sql("findActiveForAiWithinRadius", params(
+                "latitude", BigDecimal.ONE, "longitude", BigDecimal.ONE, "radiusKm", BigDecimal.TEN,
+                "areaId", null, "placeGroups", List.of(), "ids", List.of(), "limit", 10));
+
+        assertThat(ai).contains("p.reviews_per_rating",
+                "0.6 * (60 * 4.3 + p.review_count * p.review_rating) / (60 + p.review_count) / 5",
+                "0.4 * LEAST(1, LN(1 + p.review_count) / LN(3001)) DESC NULLS LAST");
+        assertThat(ai.substring(ai.indexOf("ORDER BY"))).doesNotContain("place_overall_score");
+    }
 }

@@ -192,7 +192,17 @@ public class GoogleMapsPlaceSearch {
                 blank(candidate.getAddress()) ? null : candidate.getAddress().trim(),
                 candidate.getLatitude(), candidate.getLongitude(),
                 blank(candidate.getCategory()) ? null : candidate.getCategory().trim(),
-                blank(url) ? null : url.trim(), count(candidate.getReviewText()));
+                blank(url) ? null : url.trim(), count(candidate.getReviewText()), rating(candidate.getRatingText()));
+    }
+
+    private static BigDecimal rating(String text) {
+        if (blank(text)) return null;
+        try {
+            BigDecimal rating = new BigDecimal(text.trim().replace(',', '.'));
+            return rating.signum() > 0 && rating.compareTo(BigDecimal.valueOf(5)) <= 0 ? rating : null;
+        } catch (NumberFormatException e) {
+            return null;
+        }
     }
 
     private static Integer count(String text) {

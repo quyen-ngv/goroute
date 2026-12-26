@@ -138,9 +138,7 @@ public class AssistantActionService {
     private boolean createTrip(Map<String, Object> block, AssistantReplyRequest.ActionDraft draft) {
         String city = draft.getCity() == null ? null : draft.getCity().trim();
         if (city != null && !city.isEmpty()) {
-            LocationImage area = areas.findBestMatch(AssistantToolService.normalize(city))
-                    .flatMap(found -> areas.findById(found.getId()))
-                    .orElse(null);
+            LocationImage area = AssistantCities.find(areas, city).orElse(null);
             if (area != null) {
                 block.put("cityId", area.getId().toString());
                 block.put("destination", area.getFullAddress());

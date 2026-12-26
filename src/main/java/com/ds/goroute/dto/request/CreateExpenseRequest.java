@@ -5,6 +5,7 @@ import com.ds.goroute.type.ModeratedContentType;
 import com.ds.goroute.type.ModerationVisibility;
 
 import com.ds.goroute.type.ExpenseCategory;
+import com.ds.goroute.type.PaymentSource;
 import com.ds.goroute.type.SplitMethod;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
@@ -74,4 +75,7 @@ public class CreateExpenseRequest {
      * must be the fund's. On update, false takes it off the fund and absent leaves it as it is.
      */
     private Boolean paidFromFund;
+
+    /** Cash, card, e-wallet... Optional; does not change a balance. */
+    private PaymentSource paymentSource;
 }

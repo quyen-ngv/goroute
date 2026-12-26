@@ -6,6 +6,7 @@ import com.ds.goroute.dto.request.CreateExpenseRequest;
 import com.ds.goroute.dto.request.CreateTripNoteRequest;
 import com.ds.goroute.dto.request.ExpenseSplitRequest;
 import com.ds.goroute.dto.request.InviteMemberRequest;
+import com.ds.goroute.dto.request.TodoItemRequest;
 import com.ds.goroute.dto.request.UpdateActivityRequest;
 import com.ds.goroute.dto.request.UpdateExpenseRequest;
 import com.ds.goroute.dto.request.UpdateTripRequest;
@@ -31,6 +32,7 @@ import com.ds.goroute.type.MemberStatus;
 import com.ds.goroute.type.ModeratedContentType;
 import com.ds.goroute.type.ModerationVisibility;
 import com.ds.goroute.type.TransportMode;
+import com.ds.goroute.type.TripNoteType;
 import com.ds.goroute.type.TripVisibility;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -69,6 +71,8 @@ class AssistantTripEdits {
     static final int MAX_NAME = 255;
     static final int MAX_ADDRESS = 500;
     static final int MAX_EXPENSE_DESCRIPTION = 500;
+    static final int MAX_TODO_ITEMS = 50;
+    static final int MAX_TODO_TEXT = 300;
     static final BigDecimal MAX_AMOUNT = new BigDecimal("1000000000000");
     private static final Pattern CATEGORY = Pattern.compile("[a-z_]{2,40}");
     private static final Pattern CURRENCY = Pattern.compile("[A-Z]{3}");
@@ -363,7 +367,10 @@ class AssistantTripEdits {
                 ModerationVisibility.GROUP);
         if (content == null) return false;
         changes.put("content", content);
-        lines.add(line("note", null, content, null));
+        // `todoItems` makes the note a to-do list titled `content`.
+        List<String> todos = todoItems(in.get("todoItems"));
+        if (!todos.isEmpty()) changes.put("todoItems", todos);
+        lines.add(line("note", null, todos.isEmpty() ? content : content + "\n☐ " + String.join("\n☐ ", todos), null));
         Activity activity = activityOfTrip(trip.getId(), AssistantProposalService.uuid(draft.getActivityId()));
         if (activity != null) {
             changes.put("activityId", activity.getId().toString());
@@ -372,6 +379,15 @@ class AssistantTripEdits {
             payload.put("dayNumber", activity.getDayNumber());
         }
         return true;
+    }
+
+    private List<String> todoItems(Object raw) {
+        if (!(raw instanceof List<?> list)) return List.of();
+        return list.stream()
+                .map(item -> checkedText(item, MAX_TODO_TEXT, ModeratedContentType.TRIP_NOTE, ModerationVisibility.GROUP))
+                .filter(Objects::nonNull)
+                .limit(MAX_TODO_ITEMS)
+                .toList();
     }
 
     private boolean buildGuest(Trip trip, Map<String, Object> in, Map<String, Object> changes,
@@ -458,8 +474,13 @@ class AssistantTripEdits {
                 yield null;
             }
             case ADD_NOTE -> {
+                List<TodoItemRequest> todos = changes.get("todoItems") instanceof List<?> items
+                        ? items.stream().map(item -> TodoItemRequest.builder().text(item.toString()).build()).toList()
+                        : List.of();
                 noteService.createTripNote(tripId, CreateTripNoteRequest.builder()
                         .content(text(changes.get("content")))
+                        .noteType((todos.isEmpty() ? TripNoteType.TEXT : TripNoteType.TODO).name())
+                        .todoItems(todos.isEmpty() ? null : todos)
                         .activityId(text(changes.get("activityId")))
                         .isShared(true)
                         .build(), viewerId);

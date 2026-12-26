@@ -83,6 +83,7 @@ class GoogleMapsPlaceSearchTest {
         candidate.setLongitude(new BigDecimal("105.8452"));
         candidate.setGoogleMapsLink("https://www.google.com/maps/search/?api=1&query=Manzi&query_place_id=ChIJabc");
         candidate.setReviewText("1.234");
+        candidate.setRatingText("4,7");
         ScrapePlaceSearchResponse response = new ScrapePlaceSearchResponse();
         response.setCandidates(List.of(candidate));
         when(scrapeClient.searchPlacesNear(anyString(), any(), any(), anyInt(), anyInt())).thenReturn(response);
@@ -93,6 +94,7 @@ class GoogleMapsPlaceSearchTest {
             assertThat(place.placeId()).isEqualTo("ChIJabc");
             assertThat(place.address()).isEqualTo("2 ngõ Hàng Bún");
             assertThat(place.reviewCount()).isEqualTo(1234);
+            assertThat(place.rating()).isEqualByComparingTo("4.7");
         });
     }
 

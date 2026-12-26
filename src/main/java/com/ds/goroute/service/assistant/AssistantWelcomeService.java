@@ -19,14 +19,15 @@ import java.util.UUID;
 
 /**
  * Pengoo's greeting in a new trip chat: a fixed line and four question chips, no model call and
- * nothing counted. Posted only when the trip's owner may use Pengoo, so nobody is greeted by an
- * assistant they cannot ask.
+ * nothing counted. The chips fit a trip still ahead: a chat is almost always opened before the
+ * trip starts, so none asks about "today". Posted only when the trip's owner may use Pengoo, so
+ * nobody is greeted by an assistant they cannot ask.
  */
 @Service
 @RequiredArgsConstructor
 public class AssistantWelcomeService {
 
-    static final List<String> TRIP_SUGGESTION_KEYS = List.of("DAY_FOOD", "WEATHER", "ROUTE", "NEARBY_SIGHTS");
+    static final List<String> TRIP_SUGGESTION_KEYS = List.of("WEATHER");
 
     private final TripRepository trips;
     private final UserRepository users;
@@ -50,7 +51,9 @@ public class AssistantWelcomeService {
         welcome.put("days", days);
         chatService.postAssistantMessage(conversationId,
                 AssistantNotices.tripWelcome(language, trip.getName(), destination, days),
-                List.of(welcome, Map.of("kind", "SUGGESTIONS", "keys", TRIP_SUGGESTION_KEYS)),
+                List.of(welcome, Map.of("kind", "SUGGESTIONS",
+                        "items", AssistantNotices.tripSuggestions(language, trip.getName(), destination),
+                        "keys", TRIP_SUGGESTION_KEYS)),
                 null, null, "welcome:" + tripId);
     }
 

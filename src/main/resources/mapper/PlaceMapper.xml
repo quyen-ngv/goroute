@@ -469,10 +469,49 @@
     -->
     <!-- For the AI trip planner (excludeAiTrips): a trip an AI job created is left out, or the
          planner would read its own earlier picks back as what travellers like. -->
+    <!-- byTraveller (the AI planner only; the app's hot-places list keeps its numbers): counts
+         people, not rows. One account with twenty trips used to make a place "hot", so trips are
+         counted by distinct owner and check-ins by distinct user, a place needs two different
+         people in the window, and a trip made from a Pengoo card (NEW_TRIP, PLAN_DAYS) is left
+         out like an AI job's trip. -->
     <sql id="trendingNotAiTrip">
         <if test="excludeAiTrips">
               AND NOT EXISTS (SELECT 1 FROM ai_trip_generation_jobs j WHERE j.created_trip_id = a.trip_id)
         </if>
+        <if test="byTraveller">
+              AND NOT EXISTS (SELECT 1 FROM assistant_proposals ap
+                              WHERE ap.trip_id = a.trip_id AND ap.status = 'APPLIED'
+                                AND ap.action IN ('NEW_TRIP', 'PLAN_DAYS'))
+        </if>
+    </sql>
+
+    <!-- Every use of the places in a CTE named area(id, place_id) by a trip in the window. -->
+    <sql id="placeActivityUses">
+        activity_places AS (
+            SELECT ar.id AS place_uuid, a.trip_id, t.owner_id AS user_id
+            FROM area ar
+            JOIN activities a ON a.place_ref_id = ar.id
+            JOIN trips t ON t.id = a.trip_id AND t.is_deleted = FALSE
+            WHERE a.created_at &gt;= NOW() - make_interval(days => #{days})
+              AND COALESCE(a.status, '') &lt;&gt; 'REJECTED'
+              <include refid="trendingNotAiTrip"/>
+            UNION ALL
+            SELECT ar.id, a.trip_id, t.owner_id
+            FROM area ar
+            JOIN activities a ON a.place_ref_id IS NULL AND a.place_id = ar.place_id
+            JOIN trips t ON t.id = a.trip_id AND t.is_deleted = FALSE
+            WHERE a.created_at &gt;= NOW() - make_interval(days => #{days})
+              AND COALESCE(a.status, '') &lt;&gt; 'REJECTED'
+              <include refid="trendingNotAiTrip"/>
+            UNION ALL
+            SELECT ar.id, a.trip_id, t.owner_id
+            FROM area ar
+            JOIN activities a ON a.place_ref_id IS NULL AND a.place_id = ar.id::text
+            JOIN trips t ON t.id = a.trip_id AND t.is_deleted = FALSE
+            WHERE a.created_at &gt;= NOW() - make_interval(days => #{days})
+              AND COALESCE(a.status, '') &lt;&gt; 'REJECTED'
+              <include refid="trendingNotAiTrip"/>
+        )
     </sql>
 
     <!-- A place reported (and approved) as permanently closed keeps its page but is no longer
@@ -500,44 +539,35 @@
         ),
         <!-- Driven from the area's places through the activity indexes, so a call costs the
              area's activities, not every activity in the country inside the window. -->
-        activity_places AS (
-            SELECT ar.id AS place_uuid, a.trip_id
-            FROM area ar
-            JOIN activities a ON a.place_ref_id = ar.id
-            JOIN trips t ON t.id = a.trip_id AND t.is_deleted = FALSE
-            WHERE a.created_at &gt;= NOW() - make_interval(days => #{days})
-              AND COALESCE(a.status, '') &lt;&gt; 'REJECTED'
-              <include refid="trendingNotAiTrip"/>
-            UNION ALL
-            SELECT ar.id, a.trip_id
-            FROM area ar
-            JOIN activities a ON a.place_ref_id IS NULL AND a.place_id = ar.place_id
-            JOIN trips t ON t.id = a.trip_id AND t.is_deleted = FALSE
-            WHERE a.created_at &gt;= NOW() - make_interval(days => #{days})
-              AND COALESCE(a.status, '') &lt;&gt; 'REJECTED'
-              <include refid="trendingNotAiTrip"/>
-            UNION ALL
-            SELECT ar.id, a.trip_id
-            FROM area ar
-            JOIN activities a ON a.place_ref_id IS NULL AND a.place_id = ar.id::text
-            JOIN trips t ON t.id = a.trip_id AND t.is_deleted = FALSE
-            WHERE a.created_at &gt;= NOW() - make_interval(days => #{days})
-              AND COALESCE(a.status, '') &lt;&gt; 'REJECTED'
-              <include refid="trendingNotAiTrip"/>
-        ),
+        <include refid="placeActivityUses"/>,
         trip_uses AS (
-            SELECT place_uuid, COUNT(DISTINCT trip_id) AS trips
+            SELECT place_uuid,
+                   <choose><when test="byTraveller">COUNT(DISTINCT user_id)</when><otherwise>COUNT(DISTINCT trip_id)</otherwise></choose> AS trips
             FROM activity_places
             GROUP BY place_uuid
         ),
         recent_checkins AS (
-            SELECT c.place_id AS place_uuid, COUNT(*) AS checkins
+            SELECT c.place_id AS place_uuid,
+                   <choose><when test="byTraveller">COUNT(DISTINCT c.user_id)</when><otherwise>COUNT(*)</otherwise></choose> AS checkins
             FROM user_checkins c
             JOIN area ar ON ar.id = c.place_id
             WHERE c.is_removed = FALSE
               AND c.created_at &gt;= NOW() - make_interval(days => #{days})
             GROUP BY c.place_id
         )
+        <if test="byTraveller">,
+        travellers AS (
+            SELECT place_uuid, COUNT(DISTINCT user_id) AS people
+            FROM (SELECT place_uuid, user_id FROM activity_places
+                  UNION ALL
+                  SELECT c.place_id, c.user_id
+                  FROM user_checkins c
+                  JOIN area ar ON ar.id = c.place_id
+                  WHERE c.is_removed = FALSE
+                    AND c.created_at &gt;= NOW() - make_interval(days => #{days})) used
+            GROUP BY place_uuid
+        )
+        </if>
         SELECT ar.id AS "placeId",
                COALESCE(tu.trips, 0)::int AS "tripCount",
                COALESCE(rc.checkins, 0)::int AS "checkinCount",
@@ -545,6 +575,7 @@
         FROM area ar
         LEFT JOIN trip_uses tu ON tu.place_uuid = ar.id
         LEFT JOIN recent_checkins rc ON rc.place_uuid = ar.id
+        <if test="byTraveller">JOIN travellers tr ON tr.place_uuid = ar.id AND tr.people &gt;= 2</if>
         WHERE tu.trips IS NOT NULL OR rc.checkins IS NOT NULL
               <if test="includePromoted">OR ar.promoted</if>
         ORDER BY <if test="includePromoted">ar.promoted DESC,
@@ -553,6 +584,39 @@
                  LN(1 + ar.trip_use_count) + 2 * LN(1 + ar.checkin_count) DESC,
                  ar.id
         LIMIT #{limit}
+    </select>
+
+    <!-- How many different people used each given place: planned it in a trip they made themselves
+         (no AI job, no Pengoo card) or checked in there. Unlike places.trip_use_count, one account
+         with a hundred trips counts once and the AI's own picks do not count. -->
+    <select id="findTravellerUse" resultType="com.ds.goroute.entity.PlaceTrendingRow">
+        <bind name="excludeAiTrips" value="true"/>
+        <bind name="byTraveller" value="true"/>
+        WITH area AS (
+            SELECT id, place_id FROM places
+            WHERE id IN
+            <foreach item="id" collection="ids" open="(" separator="," close=")">#{id}</foreach>
+        ),
+        <include refid="placeActivityUses"/>,
+        planned AS (
+            SELECT place_uuid, COUNT(DISTINCT user_id) AS people FROM activity_places GROUP BY place_uuid
+        ),
+        visited AS (
+            SELECT c.place_id AS place_uuid, COUNT(DISTINCT c.user_id) AS people
+            FROM user_checkins c
+            JOIN area ar ON ar.id = c.place_id
+            WHERE c.is_removed = FALSE
+              AND c.created_at &gt;= NOW() - make_interval(days => #{days})
+            GROUP BY c.place_id
+        )
+        SELECT ar.id AS "placeId",
+               COALESCE(p.people, 0)::int AS "tripCount",
+               COALESCE(v.people, 0)::int AS "checkinCount",
+               FALSE AS "promoted"
+        FROM area ar
+        LEFT JOIN planned p ON p.place_uuid = ar.id
+        LEFT JOIN visited v ON v.place_uuid = ar.id
+        WHERE p.people IS NOT NULL OR v.people IS NOT NULL
     </select>
 
     <!-- Map pins: the search index picked the ids, this reads only what a pin draws. Same
@@ -907,8 +971,15 @@
     <!-- AI inventory is geo-scoped deliberately: destination slugs and incomplete ratings are not filters. -->
     <!--
       Candidates for the AI planner and the chat assistant. Only the columns those callers read:
-      the heavy JSON columns (images, popular_times, reviews_per_rating, raw_data, descriptions)
-      stay in the table, and attributes is cut down to the one key they use.
+      the heavy JSON columns (images, popular_times, raw_data, descriptions) stay in the table,
+      and attributes is cut down to the one key they use.
+
+      Cut by the same formula Pengoo and the planner rank with: 60% the steady score (ReviewConfidence:
+      the Google score pulled towards 4.3 while reviews are under 60 or so), 40% the review volume,
+      full at 3,000. By the steady score alone a 4.9 from 300 reviews came before a 4.5 from 5,000,
+      so in a big city the well-known places were cut before the AI saw them. place_overall_score led this order before, but
+      only about 55% of places have one and it does not tell a doubtful score from a solid one,
+      so in a city with more than the limit the cut was close to random (measured 2026-12).
 
       areaId pins the result to one tourist area (location_images): a place mapped to that area,
       or a place not yet mapped to any area that lies inside the area's coverage radius. Without
@@ -916,7 +987,7 @@
     -->
     <select id="findActiveForAiWithinRadius" resultMap="PlaceResultMap">
         SELECT p.id, p.place_id, p.title, p.place_group, p.category, p.sub_types, p.address,
-               p.latitude, p.longitude, p.review_count, p.review_rating, p.ai_description,
+               p.latitude, p.longitude, p.review_count, p.review_rating, p.reviews_per_rating, p.ai_description,
                p.price_range, p.open_hours, p.visit_duration_minutes, p.menu, p.about,
                CASE WHEN p.attributes -> 'price_level' IS NOT NULL
                     THEN jsonb_build_object('price_level', p.attributes -> 'price_level')::text
@@ -950,8 +1021,8 @@
               #{id}
           </foreach>
         </if>
-        ORDER BY p.place_overall_score DESC NULLS LAST,
-                 p.adjusted_rating DESC NULLS LAST,
+        ORDER BY 0.6 * (60 * 4.3 + p.review_count * p.review_rating) / (60 + p.review_count) / 5
+                 + 0.4 * LEAST(1, LN(1 + p.review_count) / LN(3001)) DESC NULLS LAST,
                  p.review_count DESC NULLS LAST,
                  distance ASC,
                  p.id

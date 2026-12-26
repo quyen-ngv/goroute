@@ -166,6 +166,7 @@ public class ExpenseServiceImpl implements ExpenseService {
                 .expenseDate(expenseDate)
                 .splitMethod(shares.storedMethod())
                 .fundId(fund == null ? null : fund.getId())
+                .paymentSource(request.getPaymentSource())
                 .createdBy(userId)
                 .build();
         ParticipantRef primary = composition.primaryPayer();
@@ -375,6 +376,11 @@ public class ExpenseServiceImpl implements ExpenseService {
         }
         if (request.getActivityId() != null) {
             expense.setActivityId(request.getActivityId());
+        }
+        if (Boolean.TRUE.equals(request.getClearPaymentSource())) {
+            expense.setPaymentSource(null);
+        } else if (request.getPaymentSource() != null) {
+            expense.setPaymentSource(request.getPaymentSource());
         }
         if (request.getPhotoUrls() != null) {
             syncExpensePhotos(expense, request.getPhotoUrls(), userId);
@@ -943,6 +949,7 @@ public class ExpenseServiceImpl implements ExpenseService {
                 .splitMethod(splitMethodOf(expense, splits).name())
                 .paidFromFund(expense.getFundId() != null)
                 .fundId(expense.getFundId())
+                .paymentSource(expense.getPaymentSource() == null ? null : expense.getPaymentSource().name())
                 .build();
     }
 

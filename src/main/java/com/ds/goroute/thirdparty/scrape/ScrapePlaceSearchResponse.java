@@ -27,5 +27,7 @@ public class ScrapePlaceSearchResponse {
         private String category;
         /** Google's review count as text ("1234"), blank when unknown. */
         private String reviewText;
+        /** Google's score as text ("4.6"), blank when unknown. */
+        private String ratingText;
     }
 }

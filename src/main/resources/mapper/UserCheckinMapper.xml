@@ -1111,13 +1111,14 @@
                 (id, trip_id, activity_id, entity_type, entity_id, media_type, url, thumbnail_url,
                  duration_seconds, asset_role, position, caption, description, taken_at, latitude, longitude,
                  accuracy_meters, capture_source, date_source, place_id, location_name, location_source,
-                 uploaded_by, created_at, updated_at)
+                 uploaded_by, created_at, updated_at, width, height)
             SELECT gen_random_uuid(), c.trip_id, NULL, 'USER_CHECKIN', c.id, m.media_type, m.url, m.thumbnail_url,
                    m.duration_seconds, 'PHOTO',
                    (ROW_NUMBER() OVER (PARTITION BY c.id ORDER BY m.position NULLS LAST, m.created_at, m.id) - 1)::smallint,
                    m.caption, m.description, m.taken_at, m.latitude, m.longitude,
                    m.accuracy_meters, 'GALLERY', CASE WHEN m.taken_at IS NOT NULL THEN 'CAPTURE' ELSE 'UPLOAD' END,
-                   c.place_id, c.location_name, c.location_source, c.user_id, m.created_at, NOW()
+                   c.place_id, c.location_name, c.location_source, c.user_id, m.created_at, NOW(),
+                   m.width, m.height
             FROM created c
             JOIN media_assets m
               ON m.entity_type = 'USER_REVIEW' AND m.entity_id = c.review_id AND m.deleted_at IS NULL

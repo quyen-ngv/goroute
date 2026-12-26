@@ -289,6 +289,19 @@ public class AwsService implements StorageService {
         }
     }
 
+    @Override
+    public byte[] readObjectHead(String key, int maxBytes) {
+        try {
+            return s3Client.getObjectAsBytes(GetObjectRequest.builder()
+                    .bucket(awsProperties.getS3BucketName())
+                    .key(key)
+                    .range("bytes=0-" + (maxBytes - 1))
+                    .build()).asByteArray();
+        } catch (NoSuchKeyException e) {
+            return null;
+        }
+    }
+
     private String getCloudfrontUrl(String fileName) {
         String domain = awsProperties.getCloudfrontDomain();
         if (domain != null && !domain.isEmpty()) {

@@ -16,9 +16,17 @@ import java.util.function.UnaryOperator;
  * plain activity with its name, address and coordinates ({@code activities.mapbox_id} too when
  * Mapbox found it; nothing reads a Goong id, so none is kept). {@code ActivityPlaceLinker} then
  * looks the saved stop up on Google Maps in the background and links or imports its place.
+ *
+ * <p>{@code rating}, {@code reviews} and {@code category} are what the map said, for the model
+ * only (any may be null); a card or a saved stop keeps none of them.
  */
 record AssistantMapPlace(String provider, String providerPlaceId, String name, String address,
-                         BigDecimal lat, BigDecimal lng) {
+                         BigDecimal lat, BigDecimal lng, BigDecimal rating, Integer reviews, String category) {
+
+    AssistantMapPlace(String provider, String providerPlaceId, String name, String address,
+                      BigDecimal lat, BigDecimal lng) {
+        this(provider, providerPlaceId, name, address, lat, lng, null, null, null);
+    }
 
     static final Set<String> PROVIDERS = Set.of("GOOGLE", "GOONG", "MAPBOX");
     static final String GOOGLE = "GOOGLE";

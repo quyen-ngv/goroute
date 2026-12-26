@@ -5,6 +5,7 @@ import com.ds.goroute.type.ModeratedContentType;
 import com.ds.goroute.type.ModerationVisibility;
 
 import com.ds.goroute.type.ExpenseCategory;
+import com.ds.goroute.type.PaymentSource;
 import com.ds.goroute.type.SplitMethod;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Positive;
@@ -74,4 +75,10 @@ public class UpdateExpenseRequest {
      * must be the fund's. On update, false takes it off the fund and absent leaves it as it is.
      */
     private Boolean paidFromFund;
+
+    /** Cash, card, e-wallet... Null leaves the stored one alone. */
+    private PaymentSource paymentSource;
+
+    /** True removes the stored source, which a null {@link #paymentSource} cannot. */
+    private Boolean clearPaymentSource;
 }

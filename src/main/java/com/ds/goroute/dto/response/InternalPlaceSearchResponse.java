@@ -11,7 +11,8 @@ import java.util.List;
 /**
  * Same field names as the scrape worker's old Google Maps search result, so the worker's
  * matching code and every backend reader of {@code mapSearch.candidates[]} keep working.
- * {@code provider} is {@code CATALOG} or {@code MAPBOX}.
+ * {@code provider} is {@code CATALOG}, {@code GOOGLE_MAPS} (a Google place id and link, no
+ * {@code catalogPlaceId} unless the place is already in the catalogue) or {@code MAPBOX}.
  */
 @Data
 @Builder

@@ -15,6 +15,7 @@ import com.ds.goroute.service.placelookup.PlaceLookupProviders;
 import com.ds.goroute.service.placelookup.PlaceLookupQuery;
 import com.ds.goroute.service.placelookup.PlaceLookupRouter;
 import com.ds.goroute.type.BusinessConfigKey;
+import com.ds.goroute.type.PlaceGroup;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
@@ -62,6 +63,7 @@ class AssistantMapSearch {
     static final int MAX_QUERY = 120;
     static final int MAX_HITS = 5;
     static final int MAX_DETAILS = 3;
+    static final int MAX_CATEGORY = 60;
     static final double DUPLICATE_METRES = 150;
     static final Duration CACHE_TTL = Duration.ofDays(7);
     static final String CACHE_OPERATION = "ASSISTANT_PLACES";
@@ -94,6 +96,67 @@ class AssistantMapSearch {
 
         boolean found() {
             return !places.isEmpty() || !catalogue.isEmpty();
+        }
+
+        /**
+         * The hits that can be the asked kind of place. A stay asked by name ("Bà Tư") came back
+         * as a snail restaurant and a bakery (prod 2026-12): a hit whose map category is another
+         * kind is dropped, one with no category is kept.
+         *
+         * @param group the place group asked for, or null to keep everything
+         */
+        Result only(PlaceGroup group) {
+            if (group == null) return this;
+            return new Result(provider,
+                    places.stream().filter(place -> fits(group, groupOf(place.category()))).toList(),
+                    catalogue.stream().filter(place -> place.getPlaceGroup() == group).toList());
+        }
+
+        private static boolean fits(PlaceGroup asked, PlaceGroup found) {
+            if (asked == PlaceGroup.ACCOMMODATION) return found == null || found == PlaceGroup.ACCOMMODATION;
+            if (asked == PlaceGroup.FOOD_AND_DRINK) return found != PlaceGroup.ACCOMMODATION;
+            return found == null || found == asked;
+        }
+    }
+
+    /** Words of a map category (Google's in the asker's language, Mapbox's, Goong's) that name a stay or food. */
+    private static final List<String> STAY_CATEGORY_WORDS = List.of("hotel", "khach san", "homestay", "resort",
+            "hostel", "nha nghi", "nha khach", "villa", "motel", "lodging", "guest house", "guesthouse", "inn",
+            "can ho", "apartment", "bungalow", "luu tru", "bed breakfast", "campground", "cam trai");
+    private static final List<String> FOOD_CATEGORY_WORDS = List.of("restaurant", "nha hang", "quan", "cafe",
+            "ca phe", "coffee", "bar", "pub", "bakery", "tiem banh", "tiem an", "food", "an uong", "bistro", "diner",
+            "tea", "tra sua", "kem", "dessert", "pizza", "noodle", "seafood", "hai san", "buffet", "steak", "sushi");
+
+    /**
+     * The place group a map category names: a stay, food, or (anything else) a sight; null without
+     * a category. Whole words only, so "bar" is not found in "barber".
+     */
+    static PlaceGroup groupOf(String category) {
+        if (category == null || category.isBlank()) return null;
+        String folded = " " + MapText.normalize(category) + " ";
+        for (String word : STAY_CATEGORY_WORDS) if (folded.contains(" " + word + " ")) return PlaceGroup.ACCOMMODATION;
+        for (String word : FOOD_CATEGORY_WORDS) if (folded.contains(" " + word + " ")) return PlaceGroup.FOOD_AND_DRINK;
+        return PlaceGroup.ATTRACTIONS;
+    }
+
+    /**
+     * Where a city the catalogue has no destination for is, from Mapbox's areas only. A text search
+     * must not answer here: it put "Hồ Chí Minh" at an academy in Hà Nội and "Niseko" at a café in
+     * Manila, and every place offered after that was in the wrong city (prod 2026-12-26). Null when
+     * the map search is off or no area has the name; a provider failure is logged and is null too.
+     */
+    AssistantMapPlace geocode(String city) {
+        String query = query(city);
+        if (query == null || !config.getBoolean(BusinessConfigKey.ASSISTANT_MAP_SEARCH_ENABLED)) return null;
+        PlaceLookupProviderType type = PlaceLookupProviderType.MAPBOX;
+        if (!providers.isAvailable(type)) return null;
+        try {
+            return AssistantCities.pick(query, providers.get(type).searchAreas(query))
+                    .map(hit -> place(type, hit, hit))
+                    .orElse(null);
+        } catch (RuntimeException e) {
+            log.warn("Assistant city lookup via {} failed: {}", type, reason(e));
+            return null;
         }
     }
 
@@ -158,7 +221,8 @@ class AssistantMapSearch {
                         cut(hit.name(), AssistantMapPlace.MAX_NAME),
                         hit.address() == null ? null : cut(hit.address(), AssistantMapPlace.MAX_ADDRESS),
                         hit.latitude().setScale(COORDINATE_SCALE, RoundingMode.HALF_UP),
-                        hit.longitude().setScale(COORDINATE_SCALE, RoundingMode.HALF_UP));
+                        hit.longitude().setScale(COORDINATE_SCALE, RoundingMode.HALF_UP),
+                        hit.rating(), hit.reviewCount(), category(hit.category()));
                 if (!isCatalogueTwin(mapPlace, catalogue)) mapPlaces.add(mapPlace);
             }
         } catch (RuntimeException e) {
@@ -209,7 +273,8 @@ class AssistantMapSearch {
         return new AssistantMapPlace(type.name(), id, cut(name, AssistantMapPlace.MAX_NAME),
                 address == null ? null : cut(address, AssistantMapPlace.MAX_ADDRESS),
                 located.latitude().setScale(COORDINATE_SCALE, RoundingMode.HALF_UP),
-                located.longitude().setScale(COORDINATE_SCALE, RoundingMode.HALF_UP));
+                located.longitude().setScale(COORDINATE_SCALE, RoundingMode.HALF_UP),
+                null, null, category(firstText(located.primaryType(), hit.primaryType())));
     }
 
     private static List<AssistantMapPlace> withoutCatalogueTwins(List<AssistantMapPlace> hits, BigDecimal lat,
@@ -261,7 +326,8 @@ class AssistantMapSearch {
                 BigDecimal lat = decimal(row.get("lat"));
                 BigDecimal lng = decimal(row.get("lng"));
                 if (name == null || !AssistantMapPlace.hasLocation(provider, id, lat, lng)) continue;
-                places.add(new AssistantMapPlace(provider, id, name, text(row.get("address")), lat, lng));
+                places.add(new AssistantMapPlace(provider, id, name, text(row.get("address")), lat, lng,
+                        null, null, text(row.get("category"))));
             }
             return places;
         } catch (Exception e) {
@@ -280,6 +346,7 @@ class AssistantMapSearch {
             if (place.address() != null) row.put("address", place.address());
             row.put("lat", place.lat().toPlainString());
             row.put("lng", place.lng().toPlainString());
+            if (place.category() != null) row.put("category", place.category());
             rows.add(row);
         }
         try {
@@ -308,6 +375,11 @@ class AssistantMapSearch {
     private static String firstText(String first, String second) {
         String value = AssistantMapPlace.trimmed(first);
         return value != null ? value : AssistantMapPlace.trimmed(second);
+    }
+
+    private static String category(String raw) {
+        String value = AssistantMapPlace.trimmed(raw);
+        return value == null ? null : cut(value, MAX_CATEGORY);
     }
 
     private static String cut(String value, int max) {

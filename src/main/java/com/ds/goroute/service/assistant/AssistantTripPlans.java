@@ -500,9 +500,7 @@ class AssistantTripPlans {
 
     private LocationImage area(String destination) {
         if (destination == null || destination.isBlank()) return null;
-        return areas.findBestMatch(AssistantToolService.normalize(destination.trim()))
-                .flatMap(found -> areas.findById(found.getId()))
-                .orElse(null);
+        return AssistantCities.find(areas, destination).orElse(null);
     }
 
     private Map<String, Object> toMap(AssistantTripPlanResponse plan) {

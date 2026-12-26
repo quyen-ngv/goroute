@@ -214,7 +214,7 @@ class SocialLocationJobServiceImplTest {
                 .platform("tiktok")
                 .status(SocialLocationJobStatus.COMPLETED)
                 .resultPayload("""
-                        {"extraction":{"candidateValidation":{"policy":"AI_EVIDENCE_JUDGE_V3"}}}
+                        {"extraction":{"candidateValidation":{"policy":"AI_EVIDENCE_JUDGE_V4"}}}
                         """)
                 .build();
         when(jobMapper.findReusableByUserIdAndSourceKey(eq(userId), any())).thenReturn(currentJob);
@@ -225,6 +225,39 @@ class SocialLocationJobServiceImplTest {
 
         assertThat(response.getId()).isEqualTo(jobId);
         verify(jobMapper, never()).markDeletedByIdAndUserId(any(), any());
+        verify(jobMapper, never()).insert(any());
+    }
+
+    @Test
+    void aShortLinkReusesTheJobOfTheSameVideo() {
+        UUID userId = UUID.randomUUID();
+        SocialLocationJob running = SocialLocationJob.builder()
+                .id(UUID.randomUUID()).userId(userId).sourceKey("tiktok:video:7512345678901234567")
+                .operation(SocialLocationOperation.SAVE_SPOTS).status(SocialLocationJobStatus.PROCESSING).build();
+        service.shortLinkTarget = url -> "https://www.tiktok.com/@creator/video/7512345678901234567?_r=1";
+        when(jobMapper.findReusableByUserIdAndSourceKey(userId, "tiktok:video:7512345678901234567"))
+                .thenReturn(running);
+
+        service.create(userId, CreateSocialLocationJobRequest.builder()
+                .url("https://vt.tiktok.com/ZSabc123/").operation(SocialLocationOperation.SAVE_SPOTS).build());
+
+        verify(jobMapper, never()).insert(any());
+    }
+
+    @Test
+    void aJobStoredUnderTheLinkShapedKeyIsStillReused() {
+        UUID userId = UUID.randomUUID();
+        SocialLocationJob running = SocialLocationJob.builder()
+                .id(UUID.randomUUID()).userId(userId).sourceKey("tiktok.com/@creator/video/7512345678901234567")
+                .operation(SocialLocationOperation.SAVE_SPOTS).status(SocialLocationJobStatus.PROCESSING).build();
+        when(jobMapper.findReusableByUserIdAndSourceKey(userId, "tiktok.com/@creator/video/7512345678901234567"))
+                .thenReturn(running);
+
+        service.create(userId, CreateSocialLocationJobRequest.builder()
+                .url("https://www.tiktok.com/@creator/video/7512345678901234567")
+                .operation(SocialLocationOperation.SAVE_SPOTS).build());
+
+        verify(jobMapper).findReusableByUserIdAndSourceKey(userId, "tiktok:video:7512345678901234567");
         verify(jobMapper, never()).insert(any());
     }
 
@@ -264,7 +297,7 @@ class SocialLocationJobServiceImplTest {
         SocialLocationJob cached = SocialLocationJob.builder()
                 .id(jobId).userId(userId).sourceUrl(sourceUrl).sourceKey("tiktok:123")
                 .platform("tiktok").status(SocialLocationJobStatus.COMPLETED)
-                .resultPayload("{\"extraction\":{\"candidateValidation\":{\"policy\":\"AI_EVIDENCE_JUDGE_V3\"},\"candidates\":[]}}")
+                .resultPayload("{\"extraction\":{\"candidateValidation\":{\"policy\":\"AI_EVIDENCE_JUDGE_V4\"},\"candidates\":[]}}")
                 .build();
         when(jobMapper.findReusableByUserIdAndSourceKey(eq(userId), any())).thenReturn(cached);
 
@@ -319,9 +352,9 @@ class SocialLocationJobServiceImplTest {
                 .status(SocialLocationJobStatus.COMPLETED)
                 .resultPayload("""
                         {"extraction":{
-                          "candidateValidation":{"policy":"AI_EVIDENCE_JUDGE_V3"},
+                          "candidateValidation":{"policy":"AI_EVIDENCE_JUDGE_V4"},
                           "candidates":[
-                            {"name":"certain","verification":{"status":"VERIFIED","policy":"AI_EVIDENCE_JUDGE_V3"}},
+                            {"name":"certain","verification":{"status":"VERIFIED","policy":"AI_EVIDENCE_JUDGE_V4"}},
                             {"name":"unverified"}
                           ]
                         }}
@@ -354,11 +387,11 @@ class SocialLocationJobServiceImplTest {
                 .result(objectMapper.readTree("""
                         {"extraction":{
                           "usage":{"inputTokens":120,"outputTokens":30,"totalTokens":150},
-                          "candidateValidation":{"policy":"AI_EVIDENCE_JUDGE_V3"},
+                          "candidateValidation":{"policy":"AI_EVIDENCE_JUDGE_V4"},
                           "candidates":[
-                            {"name":"A","verification":{"status":"VERIFIED","policy":"AI_EVIDENCE_JUDGE_V3"}},
-                            {"name":"B","verification":{"status":"VERIFIED","policy":"AI_EVIDENCE_JUDGE_V3"}},
-                            {"name":"C","verification":{"status":"VERIFIED","policy":"AI_EVIDENCE_JUDGE_V3"}}
+                            {"name":"A","verification":{"status":"VERIFIED","policy":"AI_EVIDENCE_JUDGE_V4"}},
+                            {"name":"B","verification":{"status":"VERIFIED","policy":"AI_EVIDENCE_JUDGE_V4"}},
+                            {"name":"C","verification":{"status":"VERIFIED","policy":"AI_EVIDENCE_JUDGE_V4"}}
                           ]
                         }}
                         """))
@@ -409,7 +442,7 @@ class SocialLocationJobServiceImplTest {
         service.handleCallback(SocialLocationJobCallbackRequest.builder()
                 .gorouteJobId(jobId).status("COMPLETED")
                 .result(objectMapper.readTree("""
-                        {"extraction":{"contentType":"ITINERARY","candidateValidation":{"policy":"AI_EVIDENCE_JUDGE_V3"},"candidates":[{"name":"A"}]}}
+                        {"extraction":{"contentType":"ITINERARY","candidateValidation":{"policy":"AI_EVIDENCE_JUDGE_V4"},"candidates":[{"name":"A"}]}}
                         """))
                 .build());
 
@@ -454,12 +487,12 @@ class SocialLocationJobServiceImplTest {
                                 "success", true,
                                 "extraction", Map.of(
                                         "candidateValidation", Map.of(
-                                                "policy", "AI_EVIDENCE_JUDGE_V3"),
+                                                "policy", "AI_EVIDENCE_JUDGE_V4"),
                                         "candidates", List.of(Map.of(
                                                 "name", "A",
                                                 "verification", Map.of(
                                                         "status", "VERIFIED",
-                                                        "policy", "AI_EVIDENCE_JUDGE_V3"))))
+                                                        "policy", "AI_EVIDENCE_JUDGE_V4"))))
                         )
                 )
         ));
@@ -583,12 +616,12 @@ class SocialLocationJobServiceImplTest {
                           "extraction": {
                             "provider": "OPENAI",
                             "model": "gpt-5-mini",
-                            "candidateValidation": {"policy": "AI_EVIDENCE_JUDGE_V3"},
+                            "candidateValidation": {"policy": "AI_EVIDENCE_JUDGE_V4"},
                             "candidates": [{
                               "name": "Existing cafe",
                               "verification": {
                                 "status": "VERIFIED",
-                                "policy": "AI_EVIDENCE_JUDGE_V3"
+                                "policy": "AI_EVIDENCE_JUDGE_V4"
                               },
                               "mapSearch": {"candidates": [{"placeId": "google-place-1"}]}
                             }]

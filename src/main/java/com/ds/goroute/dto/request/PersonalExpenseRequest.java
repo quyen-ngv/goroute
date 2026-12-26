@@ -4,6 +4,7 @@ import com.ds.goroute.annotations.ModeratedText;
 import com.ds.goroute.type.ExpenseCategory;
 import com.ds.goroute.type.ModeratedContentType;
 import com.ds.goroute.type.ModerationVisibility;
+import com.ds.goroute.type.PaymentSource;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
@@ -46,6 +47,9 @@ public class PersonalExpenseRequest {
 
     /** Absent means now. */
     private LocalDateTime expenseDate;
+
+    /** Cash, card, e-wallet... Absent means not said. */
+    private PaymentSource paymentSource;
 
     /** Null leaves the photos alone on update; an empty list removes them. */
     @Size(max = 10)

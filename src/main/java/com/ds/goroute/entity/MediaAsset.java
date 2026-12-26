@@ -67,6 +67,16 @@ public class MediaAsset {
 
     private UUID uploadedBy;
 
+    /**
+     * The still frame of a VIDEO; null for an image. Read by the dimension job only: the
+     * surfaces that build on this entity skip videos.
+     */
+    private String thumbnailUrl;
+
+    /** Pixel size as shown (V311): sent by the app, else measured by MediaDimensionJob. */
+    private Integer width;
+    private Integer height;
+
     /** When the row was written. Never adjusted; auditing reads this. */
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;

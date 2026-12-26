@@ -32,6 +32,10 @@ public interface MediaAssetMapper {
     /** The first {@code perTrip} memories of each trip, in gallery order (trip card previews). */
     List<MediaAsset> selectTripMemoryPreviewsByTripIds(@Param("tripIds") List<UUID> tripIds,
                                                        @Param("perTrip") int perTrip);
+    /** Rows with no pixel size that the dimension job has not looked at yet, newest first. */
+    List<MediaAsset> selectPendingDimensions(@Param("limit") int limit);
+    /** Stores a measured size, or null for both when the file could not be measured; marks the row checked. */
+    int updateDimensions(@Param("id") UUID id, @Param("width") Integer width, @Param("height") Integer height);
     /** Memory count per trip; trips without memories have no row. */
     List<TripCount> countTripMemoriesByTripIds(@Param("tripIds") List<UUID> tripIds);
 }

@@ -286,6 +286,7 @@ Current typed business keys (all registered in `BusinessConfigKey`, read through
 | `IMAGE_COMPRESSION` | `MIN_SAVINGS_PERCENT` | percent, 0..90; a file is overwritten only when the WebP is at least this much smaller | safe fallback 10 | private/admin |
 | `LEGAL` | `TERMS_VERSION` / `PRIVACY_VERSION` | text; the version of the bundled Terms / Privacy Policy. A user whose accepted version differs gets the consent screen again (`GET /v1/api/consents/me` → `needsAcceptance`); raise only with an app release carrying the new text | safe fallback `2.0` | users via `GET /v1/api/consents/me` |
 | `LEGAL` | `ANALYTICS_COLLECTION_ENABLED` | boolean (beta users always on); makes a granted ANALYTICS consent take effect. While off the answer is still stored, but the API reports it as false so the app collects nothing (V298) | safe fallback false | users via `GET /v1/api/consents/me` (`analytics`) |
+| `LEGAL` | `ANALYTICS_FORCE_GRANTED` | boolean; test phase only, while every account is a tester: the API reports `analytics = true` for everyone, whatever they answered; stored answers are untouched. Turn off before the public release (V324 sets `true`) | safe fallback false | users via `GET /v1/api/consents/me` (`analytics`) |
 | `POST` | `MAX_BODY_LENGTH` / `MAX_MEDIA` / `MAX_VIDEO_SECONDS` / `MAX_PLACES` | characters 1000..100000 / count 1..500 (a trip story borrows every check-in photo as a shared row, so the ceiling is generous) / seconds 5..900 / count 1..100 | safe fallback 30000 / 200 / 300 / 30 | users via post policy |
 
 ## Build note

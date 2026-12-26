@@ -688,6 +688,7 @@ public class ActivityServiceImpl implements ActivityService {
                 .photoUrlsV2(photoResponses)
                 .expenseDate(expense.getExpenseDate() != null ? expense.getExpenseDate() : expense.getCreatedAt())
                 .createdAt(expense.getCreatedAt())
+                .paymentSource(expense.getPaymentSource() == null ? null : expense.getPaymentSource().name())
                 .build();
     }
 }

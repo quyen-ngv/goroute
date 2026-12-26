@@ -15,16 +15,19 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.time.DateTimeException;
+import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.ZoneId;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -37,14 +40,15 @@ import java.util.UUID;
  *
  * <p>Only stops that are safe to move move: a timed stop with coordinates that is not a transport
  * leg, a stay, the starting point, a booking, an event, a backup option, a multi-day stop or one
- * already ticked done. Everything else is a fixed point that keeps its day and time; stops are
+ * already ticked done, a meal, or a stop planned for the evening or before 07:00 (a night market, a
+ * sunrise). Everything else is a fixed point that keeps its day and time; stops are
  * re-ordered only between two fixed points, so a flight or a booked tour never moves. Days that are
  * already over are left alone.
  *
  * <p>Within a stretch the order is nearest-neighbour from where the day starts (the stay, the trip's
  * starting point) improved by 2-opt; the stops are then re-timed from the stretch's first start,
  * each keeping its own length, with an estimated ride between them. A stretch whose new times would
- * run into the next fixed point keeps its order. Over the whole trip a stop may also move to another
+ * run into the next fixed point, or put a stop outside its place's opening hours, keeps its order. Over the whole trip a stop may also move to another
  * day whose stops are much closer to it, when that day is not already the busier one.
  *
  * <p>A stop an editor pinned ("Giữ cố định") never moves, and one run may keep more stops or whole
@@ -92,6 +96,9 @@ public class AssistantTripOptimizer {
     static final LocalTime DINNER_TO = LocalTime.of(20, 30);
     /** Categories that count as a place to eat. */
     static final Set<String> FOOD_CATEGORIES = Set.of("restaurant", "cafe", "coffee", "food", "bar");
+    /** A stop from this hour on, or before {@link #MORNING_FROM}, was planned for that light. */
+    static final LocalTime EVENING_FROM = LocalTime.of(17, 0);
+    static final LocalTime MORNING_FROM = LocalTime.of(7, 0);
     private static final ZoneId DEFAULT_ZONE = ZoneId.of("Asia/Ho_Chi_Minh");
     private static final int MINUTE_STEP = 5;
 
@@ -192,6 +199,15 @@ public class AssistantTripOptimizer {
         return out;
     }
 
+    /** Opening hours of the trip's catalogue places, by place id. */
+    private Map<UUID, Map<String, List<String>>> openHours(List<Activity> all) {
+        List<UUID> ids = all.stream().map(Activity::getPlaceRefId).filter(Objects::nonNull).distinct().toList();
+        Map<UUID, Map<String, List<String>>> out = new HashMap<>();
+        if (ids.isEmpty() || places == null) return out;
+        for (Place place : places.findByIds(ids)) out.put(place.getId(), PlaceDayHours.parse(place.getOpenHours()));
+        return out;
+    }
+
     /** The version the plan was computed on; a different one at apply time means the trip changed. */
     public String currentVersion(Trip trip, Options options) {
         return version(activities.findByTripId(trip.getId()), wishes(trip, options));
@@ -216,13 +232,18 @@ public class AssistantTripOptimizer {
             if (date != null && date.isBefore(today)) continue;
             days.add(day);
         }
+        Map<UUID, Map<String, List<String>>> hours = openHours(all);
+        Map<Integer, DayOfWeek> weekdays = new HashMap<>();
+        for (int day : days) {
+            AssistantTripSnapshots.dateOfDay(trip, day).ifPresent(date -> weekdays.put(day, date.getDayOfWeek()));
+        }
         Map<Integer, List<Stop>> byDay = new LinkedHashMap<>();
         for (int day : days) byDay.put(day, new ArrayList<>());
         for (Activity activity : all) {
             Integer day = activity.getDayNumber();
             if (day != null && byDay.containsKey(day)) {
                 boolean movable = isMovable(activity) && !options.keepActivityIds().contains(activity.getId());
-                byDay.get(day).add(new Stop(activity, movable));
+                byDay.get(day).add(new Stop(activity, movable, hours.getOrDefault(activity.getPlaceRefId(), Map.of())));
             }
         }
         byDay.values().forEach(list -> list.sort(ORDER));
@@ -233,7 +254,7 @@ public class AssistantTripOptimizer {
         for (Map.Entry<Integer, List<Stop>> entry : byDay.entrySet()) {
             before += pathKm(dayStart(trip, all, entry.getKey()), entry.getValue());
         }
-        if (dayNumber == null) rebalance(byDay);
+        if (dayNumber == null) rebalance(byDay, weekdays);
 
         double after = 0;
         for (Map.Entry<Integer, List<Stop>> entry : byDay.entrySet()) {
@@ -241,7 +262,7 @@ public class AssistantTripOptimizer {
             Point start = dayStart(trip, all, day);
             List<Stop> original = new ArrayList<>(entry.getValue());
             original.sort(ORDER);
-            List<Stop> improved = reorderDay(start, original);
+            List<Stop> improved = reorderDay(start, original, weekdays.get(day));
             boolean dayGainsStops = original.stream().anyMatch(stop -> stop.day() != day);
             if (!dayGainsStops && pathKm(start, original) - pathKm(start, improved) < MIN_DAY_GAIN_KM) {
                 improved = keepTimes(original);
@@ -291,9 +312,7 @@ public class AssistantTripOptimizer {
             List<Busy> list = new ArrayList<>();
             for (Stop stop : entry.getValue()) {
                 if (stop.start == null || stop.end == null || !stop.end.isAfter(stop.start)) continue;
-                String category = stop.activity.getCategory();
-                list.add(new Busy(stop.start, stop.end, stop.activity, stop.activity.getName(),
-                        category != null && FOOD_CATEGORIES.contains(category.trim().toLowerCase(java.util.Locale.ROOT))));
+                list.add(new Busy(stop.start, stop.end, stop.activity, stop.activity.getName(), isFood(stop.activity)));
             }
             out.put(entry.getKey(), list);
         }
@@ -492,6 +511,8 @@ public class AssistantTripOptimizer {
         return activity.getLat() != null && activity.getLng() != null
                 && activity.getStartTime() != null
                 && !"transport".equalsIgnoreCase(activity.getCategory())
+                && !isFood(activity)
+                && activity.getStartTime().isBefore(EVENING_FROM) && !activity.getStartTime().isBefore(MORNING_FROM)
                 && activity.getTransportMode() == null
                 && !Boolean.TRUE.equals(activity.getIsAccommodation())
                 && !Boolean.TRUE.equals(activity.getIsStartingPoint())
@@ -501,6 +522,11 @@ public class AssistantTripOptimizer {
                 && !Boolean.TRUE.equals(activity.getIsPinned())
                 && (activity.getEndDayNumber() == null || activity.getEndDayNumber().equals(activity.getDayNumber()))
                 && (activity.getEndTime() == null || activity.getEndTime().isAfter(activity.getStartTime()));
+    }
+
+    private static boolean isFood(Activity activity) {
+        return activity.getCategory() != null
+                && FOOD_CATEGORIES.contains(activity.getCategory().trim().toLowerCase(Locale.ROOT));
     }
 
     /**
@@ -530,9 +556,9 @@ public class AssistantTripOptimizer {
 
     /**
      * Moves a stop to a closer day, once per stop. The other day must be in the same area and
-     * not end up busier than the day the stop leaves.
+     * not end up busier than the day the stop leaves, and the place must be open at the stop's hour.
      */
-    private static void rebalance(Map<Integer, List<Stop>> byDay) {
+    private static void rebalance(Map<Integer, List<Stop>> byDay, Map<Integer, DayOfWeek> weekdays) {
         if (byDay.size() < 2) return;
         List<Stop> candidates = new ArrayList<>();
         byDay.values().forEach(list -> list.stream().filter(stop -> stop.movable).forEach(candidates::add));
@@ -547,6 +573,7 @@ public class AssistantTripOptimizer {
                 if (entry.getKey() == ownDay) continue;
                 Point other = centroid(entry.getValue(), null);
                 if (other == null || other.km(own) > SAME_AREA_KM) continue;
+                if (!stop.mayVisit(weekdays.get(entry.getKey()), stop.start, stop.end)) continue;
                 if (movableCount(entry.getValue()) + 1 > movableCount(byDay.get(ownDay))) continue;
                 double km = other.km(stop.point);
                 if (km < bestKm) {
@@ -567,7 +594,7 @@ public class AssistantTripOptimizer {
      * stops between two fixed ones are re-ordered and re-timed as one stretch. Stops moved in from
      * another day join the stretch their time falls into.
      */
-    private static List<Stop> reorderDay(Point dayStart, List<Stop> stops) {
+    private static List<Stop> reorderDay(Point dayStart, List<Stop> stops, DayOfWeek weekday) {
         List<Stop> result = new ArrayList<>();
         List<Stop> stretch = new ArrayList<>();
         Point from = dayStart;
@@ -577,14 +604,14 @@ public class AssistantTripOptimizer {
                 stretch.add(stop);
                 continue;
             }
-            result.addAll(planStretch(from, notBefore, stretch, stop));
+            result.addAll(planStretch(from, notBefore, stretch, stop, weekday));
             stretch.clear();
             stop.keep();
             result.add(stop);
             if (stop.point != null) from = stop.point;
             if (stop.end != null) notBefore = stop.end;
         }
-        result.addAll(planStretch(from, notBefore, stretch, null));
+        result.addAll(planStretch(from, notBefore, stretch, null, weekday));
         return result;
     }
 
@@ -592,7 +619,8 @@ public class AssistantTripOptimizer {
      * @param notBefore the end of the fixed stop before the stretch; a stop moved in from another day
      *                  starts after it and the ride from it
      */
-    private static List<Stop> planStretch(Point from, LocalTime notBefore, List<Stop> stretch, Stop next) {
+    private static List<Stop> planStretch(Point from, LocalTime notBefore, List<Stop> stretch, Stop next,
+                                          DayOfWeek weekday) {
         if (stretch.isEmpty()) return List.of();
         List<Stop> original = keepTimes(stretch);
         boolean movedIn = stretch.stream().anyMatch(stop -> stop.movedIn);
@@ -612,7 +640,7 @@ public class AssistantTripOptimizer {
             int length = stop.lengthMinutes();
             LocalTime end = clock.plusMinutes(length);
             if (end.isBefore(clock) || (next != null && next.activity.getStartTime() != null
-                    && end.isAfter(next.activity.getStartTime()))) {
+                    && end.isAfter(next.activity.getStartTime())) || !stop.mayVisit(weekday, clock, end)) {
                 return keepTimes(original);
             }
             stop.start = clock;
@@ -780,16 +808,22 @@ public class AssistantTripOptimizer {
         final Activity activity;
         final boolean movable;
         final Point point;
+        final Map<String, List<String>> hours;
         /** Rebalancing put it on another day than its own. */
         boolean movedIn;
         LocalTime start;
         LocalTime end;
 
-        Stop(Activity activity, boolean movable) {
+        Stop(Activity activity, boolean movable, Map<String, List<String>> hours) {
+            this.hours = hours;
             this.activity = activity;
             this.movable = movable;
             this.point = activity.getLat() == null || activity.getLng() == null ? null : Point.of(activity);
             keep();
+        }
+
+        boolean mayVisit(DayOfWeek weekday, LocalTime from, LocalTime to) {
+            return PlaceDayHours.mayVisit(hours, weekday, from, to);
         }
 
         int day() {
