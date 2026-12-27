@@ -48,7 +48,7 @@ public class PartnerPlaceServiceImpl implements PartnerPlaceService {
             throw badRequest("latitude and longitude must be provided together");
         }
         LocalDateTime now=LocalDateTime.now();
-        // The same-named (or same-address) place among the nearest few within 50 m, not
+        // The same-named place among the nearest few within 50 m, not
         // only the nearest one: a neighbour in the same building must not hide it.
         Place candidate=request.getLatitude()==null ? null : PlaceIdentityMatcher.findNearbySameIdentityId(
                 placeRepository,request.getLatitude(),request.getLongitude(),

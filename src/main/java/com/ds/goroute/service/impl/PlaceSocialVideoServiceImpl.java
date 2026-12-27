@@ -148,7 +148,7 @@ public class PlaceSocialVideoServiceImpl implements PlaceSocialVideoService {
             return null;
         }
         // Distance alone would link the video to the shop next door; the nearby place
-        // must also carry the same name or address.
+        // must also carry the same name.
         return PlaceIdentityMatcher.firstSameIdentity(
                         placeMapper.findNearbyIdentityCandidates(latitude, longitude,
                                 MATCH_DISTANCE_METERS, PlaceIdentityMatcher.NEARBY_CANDIDATE_LIMIT),

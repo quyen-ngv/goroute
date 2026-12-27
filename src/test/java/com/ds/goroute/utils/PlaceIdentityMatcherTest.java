@@ -72,9 +72,33 @@ class PlaceIdentityMatcherTest {
 
     @Test
     void sameAddressCountsButAnEmptyOneNeverDoes() {
-        assertThat(PlaceIdentityMatcher.sameIdentity("Old name", "12, Nhà Chung", "New name", "12 nhà chung"))
+        assertThat(PlaceIdentityMatcher.sameIdentity("Bánh căn 51 (Tô Hiến Thành)", "12, Nhà Chung",
+                "Bánh Căn 51", "12 nhà chung")).isTrue();
+        assertThat(PlaceIdentityMatcher.sameIdentity("Phở Thìn", "12, Nhà Chung", null, "12 nhà chung"))
                 .isTrue();
         assertThat(PlaceIdentityMatcher.sameIdentity("", "", "", "")).isFalse();
+    }
+
+    @Test
+    void twoShopsAtOneAddressAreTwoPlaces() {
+        assertThat(PlaceIdentityMatcher.sameIdentity("Bánh căn 51", "9 Phương Sài", "Cà phê Mộc", "9 Phương Sài"))
+                .isFalse();
+    }
+
+    @Test
+    void aSharedAddressNeverJoinsTwoDifferentGooglePlaces() {
+        Place restaurant = candidate("Mường Thanh", "60 Trần Phú");
+        restaurant.setPlaceId("ChIJrestaurant");
+        when(placeRepository.findNearbyIdentityCandidates(LAT, LNG, RADIUS, PlaceIdentityMatcher.NEARBY_CANDIDATE_LIMIT))
+                .thenReturn(List.of(restaurant));
+        when(placeRepository.findById(restaurant.getId())).thenReturn(Optional.of(restaurant));
+
+        assertThat(PlaceIdentityMatcher.findExisting(placeRepository, "ChIJbar", null,
+                LAT, LNG, "Mường Thanh Sky Bar", "60 Trần Phú", RADIUS)).isEmpty();
+        assertThat(PlaceIdentityMatcher.findExisting(placeRepository, "ChIJbar", null,
+                LAT, LNG, "Mường Thanh", "60 Trần Phú", RADIUS)).contains(restaurant);
+        assertThat(PlaceIdentityMatcher.findExisting(placeRepository, null, null,
+                LAT, LNG, "Mường Thanh Sky Bar", "60 Trần Phú", RADIUS)).contains(restaurant);
     }
 
     private static Place candidate(String title, String address) {

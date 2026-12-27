@@ -1089,7 +1089,7 @@ public class SocialLocationJobServiceImpl implements SocialLocationJobService {
                 return place;
             }
         }
-        // Coordinates alone are not identity: only a same-named (or same-address) place
+        // Coordinates alone are not identity: only a same-named place
         // among the nearest few inside 25 m is this candidate.
         java.math.BigDecimal latitude = decimal(candidate, "latitude");
         java.math.BigDecimal longitude = decimal(candidate, "longitude");

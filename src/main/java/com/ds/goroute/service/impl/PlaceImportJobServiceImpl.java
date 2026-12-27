@@ -703,8 +703,8 @@ public class PlaceImportJobServiceImpl implements PlaceImportJobService {
     }
 
     /**
-     * Google id, CID, then a same-named (or same-address) place among the nearest few inside
-     * the radius. A neighbour with another name is not a duplicate.
+     * Google id, CID, then a same-named place among the nearest few inside the radius. A
+     * neighbour with another name is not a duplicate, even at the same address.
      */
     private Place findExistingPlace(Candidate candidate) {
         return PlaceIdentityMatcher.findExisting(placeRepository,

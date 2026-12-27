@@ -14,9 +14,10 @@ import java.util.UUID;
  * one the catalogue already has.
  *
  * <p>Google place id, then CID, are exact. Coordinates alone are not: two shops share a
- * building, so a place inside the radius only counts when its normalized title or address
- * equals the incoming one. Up to {@link #NEARBY_CANDIDATE_LIMIT} nearest places are
- * compared, nearest first, not only the closest one.
+ * building, and often one street address. So a place inside the radius only counts when its
+ * normalized title equals the incoming one, or when the address is equal and the titles do not
+ * contradict each other (see {@link #sameIdentity}). Up to {@link #NEARBY_CANDIDATE_LIMIT}
+ * nearest places are compared, nearest first, not only the closest one.
  */
 public final class PlaceIdentityMatcher {
 
@@ -51,8 +52,17 @@ public final class PlaceIdentityMatcher {
                 return Optional.of(byCid);
             }
         }
-        return findNearbySameIdentityId(placeRepository, latitude, longitude, title, address, radiusMeters)
-                .flatMap(placeRepository::findById);
+        if (latitude == null || longitude == null || radiusMeters == null || !hasIdentity(title, address)) {
+            return Optional.empty();
+        }
+        // Google already says these are two places, so a shared address proves nothing: only an
+        // equal title still counts (Google lists some shops twice).
+        List<Place> candidates = placeRepository
+                .findNearbyIdentityCandidates(latitude, longitude, radiusMeters, NEARBY_CANDIDATE_LIMIT).stream()
+                .filter(candidate -> !hasOtherGoogleIdentity(candidate, googlePlaceId, cid)
+                        || sameTitle(candidate.getTitle(), title))
+                .toList();
+        return firstSameIdentity(candidates, title, address).flatMap(placeRepository::findById);
     }
 
     /** Id of the nearest place inside the radius with the same identity, or empty. */
@@ -84,18 +94,50 @@ public final class PlaceIdentityMatcher {
         return Optional.empty();
     }
 
-    /** Same normalized title, or same normalized address; an empty value never matches. */
+    /**
+     * Same normalized title; or same normalized address while one title is missing or contains the
+     * other ("Bánh căn 51" and "Bánh căn 51 (Tô Hiến Thành)"). Two different names at one address
+     * are two shops. An empty value never matches.
+     */
     public static boolean sameIdentity(String existingTitle, String existingAddress,
                                        String incomingTitle, String incomingAddress) {
-        String normalizedExistingTitle = normalize(existingTitle);
+        if (sameTitle(existingTitle, incomingTitle)) {
+            return true;
+        }
         String normalizedExistingAddress = normalize(existingAddress);
-        return !normalizedExistingTitle.isEmpty() && normalizedExistingTitle.equals(normalize(incomingTitle))
-                || !normalizedExistingAddress.isEmpty() && normalizedExistingAddress.equals(normalize(incomingAddress));
+        if (normalizedExistingAddress.isEmpty() || !normalizedExistingAddress.equals(normalize(incomingAddress))) {
+            return false;
+        }
+        String normalizedExistingTitle = normalize(existingTitle);
+        String normalizedIncomingTitle = normalize(incomingTitle);
+        // contains("") is true, so a missing title does not contradict the address.
+        return normalizedExistingTitle.contains(normalizedIncomingTitle)
+                || normalizedIncomingTitle.contains(normalizedExistingTitle);
     }
 
     /** Lower case, letters and digits only, so punctuation and spacing never decide. */
     public static String normalize(String value) {
         return value == null ? "" : value.toLowerCase(Locale.ROOT).replaceAll("[^\\p{L}\\p{N}]", "");
+    }
+
+    private static boolean sameTitle(String existingTitle, String incomingTitle) {
+        String normalized = normalize(existingTitle);
+        return !normalized.isEmpty() && normalized.equals(normalize(incomingTitle));
+    }
+
+    /**
+     * True when both sides carry the same kind of Google id and the ids differ. Only "ChIJ" place
+     * ids are compared: older rows keep other id formats in that column.
+     */
+    private static boolean hasOtherGoogleIdentity(Place candidate, String googlePlaceId, String cid) {
+        boolean otherPlaceId = isGooglePlaceId(candidate.getPlaceId()) && isGooglePlaceId(googlePlaceId)
+                && !candidate.getPlaceId().equals(googlePlaceId);
+        boolean otherCid = hasText(candidate.getCid()) && hasText(cid) && !candidate.getCid().equals(cid);
+        return otherPlaceId || otherCid;
+    }
+
+    private static boolean isGooglePlaceId(String value) {
+        return value != null && value.startsWith("ChIJ");
     }
 
     private static boolean hasIdentity(String title, String address) {

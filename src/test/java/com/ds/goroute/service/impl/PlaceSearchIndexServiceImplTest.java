@@ -14,6 +14,7 @@ import com.ds.goroute.type.PlaceVisibilityStatus;
 import com.ds.goroute.utils.LuceneKeywordQuery;
 import com.ds.goroute.utils.MapTile;
 import com.ds.goroute.type.PlaceSearchSort;
+import org.assertj.core.api.SoftAssertions;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -270,6 +271,34 @@ class PlaceSearchIndexServiceImplTest {
         assertThat(searchService.searchPlaceIdsByName("bun cha", null, false, 0, 20))
                 .containsExactly(bunCha.getId());
         assertThat(searchService.countPlacesByName("bun cha", null)).isEqualTo(1);
+    }
+
+    /** The shop as Google writes it, beside the kind of shops that used to crowd it out. */
+    @Test
+    void aShopNumberAndAnOldStreetInTheNameFindThatShop() throws Exception {
+        Place shop = place("Bánh Căn 51 (Tô Hiến Thành cũ)", "restaurant", 12.2475, 109.1876, 3.3);
+        shop.setAddress("Thái Nguyên/9 Phương Sài, Nha Trang, Khánh Hòa 650000, Vietnam");
+        Place phanRang = place("Bánh căn Phan Rang Khánh Như | 51 Lê Lợi", "restaurant", 11.94, 108.44, 4.9);
+        phanRang.setAddress("51 Lê Lợi, Đà Lạt, Lâm Đồng, Vietnam");
+        Place sameStreet = place("Bánh Canh Cô Ba", "restaurant", 12.2380, 109.1900, 4.9);
+        sameStreet.setAddress("51 Tô Hiến Thành, Nha Trang, Khánh Hòa 650000, Vietnam");
+        Place otherBanhCan = place("Bánh Căn Nha Trang", "restaurant", 12.2588, 109.1893, 4.9);
+        otherBanhCan.setAddress("977 Đ. 2/4, Nha Trang, Khánh Hòa 650000, Vietnam");
+        for (Place place : List.of(phanRang, sameStreet, otherBanhCan, shop)) {
+            searchService.indexPlace(place);
+        }
+
+        SoftAssertions softly = new SoftAssertions();
+        for (String keyword : List.of(
+                "bánh căn 51", "banh can 51", "Bánh Căn 51 (Tô Hiến Thành)", "bánh căn 51 tô hiến thành",
+                "banh can 51 to hien thanh", "bánh căn 51 tô hiến thành cũ", "bánh căn tô hiến thành",
+                "banh can to hien thanh", "bánh căn số 51", "bánh căn 51 nha trang", "banhcan 51",
+                "bánh căn 51 phương sài", "bánh căn 51 tô hiến thành nha trang", "quán bánh căn 51",
+                "bánh căn 51 tô hiến thàn")) {
+            softly.assertThat(searchService.searchPlaceIdsByName(keyword, null, false, 0, 20))
+                    .as(keyword).startsWith(shop.getId());
+        }
+        softly.assertAll();
     }
 
     @Test
