@@ -35,6 +35,16 @@ public class ExpenseRepositoryImpl implements ExpenseRepository {
     public List<Expense> findByTripId(UUID tripId) {
         return expenseMapper.selectByTripId(tripId);
     }
+
+    @Override
+    public java.util.Map<UUID, java.math.BigDecimal> sumByTripIds(Collection<UUID> tripIds) {
+        java.util.Map<UUID, java.math.BigDecimal> totals = new java.util.HashMap<>();
+        List<UUID> ids = tripIds.stream().distinct().toList();
+        for (List<UUID> batch : com.google.common.collect.Lists.partition(ids, 500)) {
+            expenseMapper.sumByTripIds(batch).forEach(row -> totals.put(row.getTripId(), row.getTotal()));
+        }
+        return totals;
+    }
     
     @Override
     public List<Expense> findByActivityId(UUID activityId) {

@@ -334,16 +334,30 @@
          Counts and scores
          ================================================================================ -->
 
-    <update id="markImpressionsDirty">
-        UPDATE feed_items fi SET stats_dirty = TRUE
+    <!-- last_seen_at is never before first_seen_at; naming it lets the index on it serve this. -->
+    <update id="addNewImpressions">
+        UPDATE feed_items fi SET
+            impression_count = fi.impression_count + seen.new_viewers,
+            stats_dirty = TRUE
         FROM (
-            SELECT DISTINCT item_type, item_id
+            SELECT item_type, item_id, COUNT(*) AS new_viewers
             FROM feed_impressions
-            WHERE last_seen_at &gt; #{since}
+            WHERE last_seen_at &gt; #{after}
+              AND first_seen_at &gt; #{after}
+              AND first_seen_at &lt;= #{until}
+            GROUP BY item_type, item_id
         ) seen
         WHERE fi.item_type = seen.item_type
           AND fi.item_id = seen.item_id
-          AND NOT fi.stats_dirty
+    </update>
+
+    <update id="recountImpressions">
+        UPDATE feed_items fi SET
+            impression_count = (SELECT COUNT(*) FROM feed_impressions i
+                                WHERE i.item_type = fi.item_type AND i.item_id = fi.item_id
+                                  AND i.first_seen_at &lt;= #{until})
+        WHERE fi.item_type = #{itemType}
+          AND fi.item_id IN <include refid="idList"/>
     </update>
 
     <select id="selectDirty" resultMap="FeedKeyMap">
@@ -371,8 +385,6 @@
                                AND cc.is_deleted = FALSE AND cc.user_id &lt;&gt; fi.author_id),
             save_count = (SELECT COUNT(*) FROM saved_posts sp
                           WHERE sp.post_type = fi.item_type AND sp.post_id = fi.item_id),
-            impression_count = (SELECT COUNT(*) FROM feed_impressions i
-                                 WHERE i.item_type = fi.item_type AND i.item_id = fi.item_id),
             hide_count = (SELECT COUNT(*) FROM feed_feedback ff
                           WHERE ff.kind = 'HIDE_POST' AND ff.item_type = fi.item_type
                             AND ff.item_id = fi.item_id AND ff.revoked_at IS NULL),
@@ -413,13 +425,14 @@
         WHERE fi.item_type = v.item_type AND fi.item_id = v.item_id
     </update>
 
-    <insert id="enqueueForReconcile">
+    <insert id="enqueueForReconcile" timeout="55">
         INSERT INTO feed_index_queue (item_type, item_id, queued_at)
         SELECT item_type, item_id, NOW()
         FROM feed_items
         WHERE published_at &gt; #{recentSince}
            OR stats_updated_at IS NULL
            OR stats_updated_at &lt; #{staleBefore}
+           OR indexed_at &lt; #{staleBefore}
         ON CONFLICT (item_type, item_id) DO UPDATE SET queued_at = EXCLUDED.queued_at
     </insert>
 

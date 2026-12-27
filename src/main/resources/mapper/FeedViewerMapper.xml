@@ -187,11 +187,11 @@
          Affinity rebuild
          ================================================================================ -->
 
-    <delete id="deleteAllAffinity">
+    <delete id="deleteAllAffinity" timeout="55">
         DELETE FROM user_author_affinity
     </delete>
 
-    <insert id="insertAffinity">
+    <insert id="insertAffinity" timeout="55">
         INSERT INTO user_author_affinity (viewer_id, author_id, score, updated_at)
         SELECT viewer_id, author_id, score, NOW()
         FROM (

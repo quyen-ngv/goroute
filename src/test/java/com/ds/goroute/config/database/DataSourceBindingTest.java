@@ -36,7 +36,7 @@ class DataSourceBindingTest {
         assertEquals("org.postgresql.Driver", dataSource.getDriverClassName());
         assertEquals(20, dataSource.getMaximumPoolSize());
         assertEquals(5, dataSource.getMinimumIdle(), "minimum-idle is the setting that silently did nothing");
-        assertEquals(30000, dataSource.getConnectionTimeout());
+        assertEquals(3000, dataSource.getConnectionTimeout());
         assertEquals(600000, dataSource.getIdleTimeout());
         assertEquals(1800000, dataSource.getMaxLifetime());
     }

@@ -20,14 +20,14 @@ import java.util.concurrent.ConcurrentHashMap;
  * ranking pushes a post down for each earlier ranking that served it (seen.servedFactor).
  *
  * <p>At most {@link #MAX_KEYS_PER_VIEWER} posts per viewer and {@link #MAX_VIEWERS} viewers
- * (about 70 KB each, so about 350 MB at the cap); a viewer is dropped two days after their last
+ * (about 70 KB each, so about 175 MB at the cap); a viewer is dropped two days after their last
  * page. A restart loses it: the first refresh after one may repeat posts once.
  */
 @Component
 public class FeedServedMemory {
 
     static final int MAX_KEYS_PER_VIEWER = 400;
-    static final int MAX_VIEWERS = 5_000;
+    static final int MAX_VIEWERS = 2_500;
 
     private record Mark(int times, long lastServedMillis) {
     }

@@ -35,6 +35,16 @@ public class CheckinRepositoryImpl implements CheckinRepository {
     public List<Checkin> findByTripId(UUID tripId) {
         return checkinMapper.selectByTripId(tripId);
     }
+
+    @Override
+    public java.util.Map<UUID, Integer> countByTripIds(java.util.Collection<UUID> tripIds) {
+        java.util.Map<UUID, Integer> counts = new java.util.HashMap<>();
+        List<UUID> ids = tripIds.stream().distinct().toList();
+        for (List<UUID> batch : com.google.common.collect.Lists.partition(ids, 500)) {
+            checkinMapper.countByTripIds(batch).forEach(row -> counts.put(row.getTripId(), row.getItemCount()));
+        }
+        return counts;
+    }
     
     @Override
     public List<Checkin> findByUserId(UUID userId) {

@@ -49,7 +49,14 @@ public class FeedIndexService {
     private final FeedWeightsProvider weights;
     private final FeedLuceneIndex luceneIndex;
 
-    private volatile LocalDateTime lastImpressionScan = LocalDateTime.now().minusMinutes(10);
+    /** New viewers are counted this long after they came, once their transaction has committed. */
+    private static final Duration IMPRESSION_LAG = Duration.ofSeconds(10);
+
+    /**
+     * Viewers first seen up to here are in impression_count. A restart starts over from now; the
+     * viewers it skips are found by the recount every re-index does.
+     */
+    private volatile LocalDateTime impressionsCountedUntil = LocalDateTime.now();
 
     /** Returns how many queued posts were indexed. */
     public int drainQueue() {
@@ -83,14 +90,17 @@ public class FeedIndexService {
             }
         }
         itemMapper.deleteOrphans(type, ids);
+        itemMapper.recountImpressions(type, ids, impressionsCountedUntil);
     }
 
     /** Returns how many rows were rescored. */
     public int refreshStats() {
-        // Overlap the previous scan by a minute: an impression written while it ran is caught.
-        LocalDateTime scanFrom = lastImpressionScan.minusMinutes(1);
-        lastImpressionScan = LocalDateTime.now();
-        itemMapper.markImpressionsDirty(scanFrom);
+        LocalDateTime countUntil = LocalDateTime.now().minus(IMPRESSION_LAG);
+        if (countUntil.isAfter(impressionsCountedUntil)) {
+            itemMapper.addNewImpressions(impressionsCountedUntil, countUntil);
+            // Only once the statement succeeded, so a failed window is counted by the next run.
+            impressionsCountedUntil = countUntil;
+        }
 
         FeedWeights w = weights.get();
         Instant stopAt = Instant.now().plus(RUN_BUDGET);
@@ -121,7 +131,7 @@ public class FeedIndexService {
         return total;
     }
 
-    /** Nightly: queue the last 60 days and anything not rescored for a week. */
+    /** Nightly: queue the last 60 days and anything not rescored or not re-indexed for a week. */
     public int reconcile() {
         LocalDateTime now = LocalDateTime.now();
         return itemMapper.enqueueForReconcile(now.minusDays(60), now.minusDays(7));

@@ -50,6 +50,16 @@ class CommonExceptionHandlerTest {
     }
 
     @Test
+    void answersAFullConnectionPoolWithBusyAndRetryAfter() {
+        var response = handler.handleUnexpectedException(new RuntimeException("could not open connection",
+                new java.sql.SQLTransientConnectionException("goroute-master - Connection is not available")));
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.SERVICE_UNAVAILABLE);
+        assertThat(response.getHeaders().getFirst("Retry-After")).isEqualTo("5");
+        assertThat(response.getBody().getMeta().getCode()).isEqualTo(ErrorConstant.SERVER_BUSY);
+    }
+
+    @Test
     void sanitizesUnexpectedFailures() {
         var response = handler.handleUnexpectedException(new RuntimeException("database password leaked"));
 

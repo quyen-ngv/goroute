@@ -471,6 +471,9 @@ public class ErrorConstant {
      * Write the error code prefixed with 429 below
      * 429
      */
+    /** One user sent more than goroute.api-limits.max-requests-per-minute-per-user requests in a minute. */
+    public static final int REQUEST_RATE_LIMITED = 4290001;
+
     /** Identity (epic 01): too many wrong passwords for this account; see LoginLockoutProperties. */
     public static final int LOGIN_TEMPORARILY_LOCKED = 4290101;
 
@@ -502,6 +505,9 @@ public class ErrorConstant {
      * Write the error code prefixed with 503 below
      * 503
      */
+    /** No database connection came free in time (spring.datasource.master.hikari.connection-timeout). */
+    public static final int SERVER_BUSY = 5030001;
+
     /**
      * Media upload: every upload slot is busy (goroute.upload.max-concurrent-uploads) or this
      * user already has goroute.upload.max-concurrent-uploads-per-user running. Sent with

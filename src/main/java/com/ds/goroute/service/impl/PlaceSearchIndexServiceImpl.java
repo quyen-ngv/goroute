@@ -4,6 +4,7 @@ import com.ds.goroute.constant.ErrorConstant;
 import com.ds.goroute.dto.PlaceSearchCriteria;
 import com.ds.goroute.entity.FoodTagRow;
 import com.ds.goroute.entity.Place;
+import com.ds.goroute.entity.PlaceSearchChange;
 import com.ds.goroute.entity.PlaceTranslation;
 import com.ds.goroute.entity.Ward;
 import com.ds.goroute.exception.BusinessException;
@@ -149,8 +150,10 @@ public class PlaceSearchIndexServiceImpl implements PlaceSearchIndexService {
             List.of(new LuceneKeywordQuery.TermField(ADDRESS_PAIR_FIELD, ADDRESS_SINGLE_FIELD, 2f, true),
                     new LuceneKeywordQuery.TermField(KIND_PAIR_FIELD, KIND_SINGLE_FIELD, 1f, false)),
             HOUSE_NUMBER_FIELD, 1f, NAME_EXACT_FIELD, 5f, PlaceAddressTerms::markers);
-    /** More places than this differing from the database: rebuild instead of indexing one by one. */
+    /** More places than this waiting to be indexed: rebuild instead of indexing one by one. */
     private static final int SYNC_REBUILD_THRESHOLD = 1_000;
+    /** Changes read per sync; one place edited twice, or with two translations, is several. */
+    private static final int SYNC_READ_LIMIT = 5_000;
     private static final int MAX_KEYWORD_WORDS = 8;
     /**
      * Lucene refuses a query of more leaf clauses than its limit (1,024). A place keyword of six
@@ -218,12 +221,8 @@ public class PlaceSearchIndexServiceImpl implements PlaceSearchIndexService {
     private final AtomicBoolean reindexRunning = new AtomicBoolean();
     /** Places written or deleted while a rebuild runs; replayed onto the rebuilt index. */
     private final Set<UUID> changedDuringReindex = ConcurrentHashMap.newKeySet();
-    /**
-     * Place id → hash of its searchable names in the database ({@code findSearchNameHashes})
-     * when the index last read them; null until the first rebuild or sync. What
-     * {@link #syncNamesWithDatabase} compares the database against.
-     */
-    private volatile Map<UUID, String> indexedNameHashes;
+    /** The change list was cleared for a rebuild that has not succeeded yet. */
+    private volatile boolean rebuildOwed;
 
     /**
      * Exists on disk while the live index holds writes not yet committed. Commits are batched
@@ -426,50 +425,41 @@ public class PlaceSearchIndexServiceImpl implements PlaceSearchIndexService {
     }
 
     /**
-     * Brings the index in line with names that reached the database without passing through
-     * the application: a SQL import of translated names, a title fixed by hand, a place
-     * deleted. Compares one hash per place (visibility, title, aliases, every translated name)
-     * with the one the index was last built from, and indexes the places that differ; when most
-     * of the catalogue differs it rebuilds instead. A place the application itself just wrote
-     * differs too and is indexed once more, which costs one document. Search caches are left to
-     * expire (two minutes).
+     * Brings the index in line with what reached the database without passing through the
+     * application: a SQL import of places or translated names, a title fixed by hand, a deleted
+     * place. Triggers list every such change in {@code place_search_changes} (V328), whoever wrote
+     * it; this run indexes the places listed and takes them off, or rebuilds the index when there
+     * are too many. A place the application itself just wrote is listed too and is indexed once
+     * more, which costs one document. Search caches are left to expire (two minutes).
      */
     @Scheduled(fixedDelayString = "${goroute.search.place-index-sync-ms:300000}",
             initialDelayString = "${goroute.search.place-index-sync-ms:300000}")
-    public void syncNamesWithDatabase() {
+    public void syncWithDatabase() {
         if (writer == null || !writer.isOpen() || reindexRunning.get()) {
             return;
         }
         try {
-            Map<UUID, String> current = placeRepository.findSearchNameHashes();
-            Map<UUID, String> known = indexedNameHashes;
-            if (known == null) {
-                indexedNameHashes = new ConcurrentHashMap<>(current);
-                return;
-            }
-            List<UUID> changed = current.entrySet().stream()
-                    .filter(entry -> !entry.getValue().equals(known.get(entry.getKey())))
-                    .map(Map.Entry::getKey)
-                    .toList();
-            List<UUID> removed = known.keySet().stream().filter(id -> !current.containsKey(id)).toList();
-            if (changed.isEmpty() && removed.isEmpty()) {
-                return;
-            }
-            if (changed.size() > SYNC_REBUILD_THRESHOLD) {
-                log.info("Place index: {} places differ from the database; rebuilding", changed.size());
+            List<PlaceSearchChange> changes = placeRepository.findSearchChanges(SYNC_READ_LIMIT);
+            Set<UUID> placeIds = changes.stream()
+                    .map(PlaceSearchChange::getPlaceId)
+                    .collect(Collectors.toSet());
+            if (rebuildOwed || placeIds.size() > SYNC_REBUILD_THRESHOLD || changes.size() == SYNC_READ_LIMIT) {
+                log.info("Place index: at least {} places changed in the database; rebuilding", placeIds.size());
+                // Cleared before the rebuild reads anything, so a change made while it runs stays
+                // listed; owed until it succeeds, so a failed one is tried again.
+                rebuildOwed = true;
+                placeRepository.deleteAllSearchChanges();
                 triggerReindex();
                 return;
             }
-            for (UUID id : changed) {
-                placeRepository.findSearchIndexRow(id).ifPresent(this::indexPlace);
-                known.put(id, current.get(id));
+            if (changes.isEmpty()) {
+                return;
             }
-            for (UUID id : removed) {
-                deletePlace(id);
-                known.remove(id);
+            for (UUID id : placeIds) {
+                placeRepository.findSearchIndexRow(id).ifPresentOrElse(this::indexPlace, () -> deletePlace(id));
             }
-            log.info("Place index synced with the database: {} places indexed, {} removed",
-                    changed.size(), removed.size());
+            placeRepository.deleteSearchChanges(changes.stream().map(PlaceSearchChange::getId).toList());
+            log.info("Place index synced with the database: {} places", placeIds.size());
         } catch (RuntimeException e) {
             log.warn("Could not sync the place index with the database: {}", e.getMessage(), e);
         }
@@ -508,9 +498,6 @@ public class PlaceSearchIndexServiceImpl implements PlaceSearchIndexService {
         try {
             IOUtils.rm(rebuildDir);
             Files.createDirectories(rebuildDir);
-            // Read before the places: a name changed while the rebuild reads is then newer than
-            // its hash here, and the next sync indexes that place once more.
-            Map<UUID, String> nameHashes = new ConcurrentHashMap<>(placeRepository.findSearchNameHashes());
             int total;
             try (Directory rebuildDirectory = FSDirectory.open(rebuildDir)) {
                 try (IndexWriter rebuildWriter = new IndexWriter(rebuildDirectory, new IndexWriterConfig(analyzer))) {
@@ -519,7 +506,7 @@ public class PlaceSearchIndexServiceImpl implements PlaceSearchIndexService {
                 }
                 swapIn(rebuildDirectory, generation);
             }
-            indexedNameHashes = nameHashes;
+            rebuildOwed = false;
             log.info("Reindexed {} places in {} ms", total, System.currentTimeMillis() - started);
         } catch (Exception e) {
             log.error("Place reindex failed; the previous index stays in use", e);

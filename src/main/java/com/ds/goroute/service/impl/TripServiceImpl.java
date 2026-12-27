@@ -411,9 +411,10 @@ public class TripServiceImpl implements TripService {
         // Every trip here is one the caller owns or is an accepted member of, so each thread is
         // readable and its count is the one the comments endpoint would give.
         Map<UUID, Integer> commentCounts = tripCommentCounts(trips);
+        TripListData listData = loadTripListData(trips, userId);
         return trips.stream()
                 .map(t -> {
-                    TripResponse response = mapToTripResponse(t, userId);
+                    TripResponse response = mapToTripResponse(t, userId, listData);
                     response.setCommentCount(commentCounts.getOrDefault(t.getId(), 0));
                     return response;
                 })
@@ -1028,21 +1029,84 @@ public class TripServiceImpl implements TripService {
                 .collect(Collectors.toList());
     }
 
+    /**
+     * What the cards of a trip list need besides the trip rows, read once for the whole list. Read
+     * per trip it was about eight queries each, so somebody with 50 trips cost 400 per open.
+     */
+    private record TripListData(
+            Map<UUID, TripStatsResponse> stats,
+            Map<UUID, TripMember> viewerMembership,
+            Map<UUID, List<MemoryImageResponse>> memories,
+            Map<UUID, List<TripDestination>> destinations,
+            Map<UUID, User> owners) {
+    }
+
+    private TripListData loadTripListData(List<Trip> trips, UUID viewerId) {
+        if (trips.isEmpty()) {
+            return new TripListData(Map.of(), Map.of(), Map.of(), Map.of(), Map.of());
+        }
+        List<UUID> tripIds = trips.stream().map(Trip::getId).toList();
+
+        Map<UUID, Integer> activityCounts = activityRepository.countByTripIds(tripIds);
+        Map<UUID, Integer> checkinCounts = checkinRepository.countByTripIds(tripIds);
+        Map<UUID, Integer> memberCounts = tripMemberRepository.countAcceptedByTripIds(tripIds);
+        Map<UUID, BigDecimal> spending = expenseRepository.sumByTripIds(tripIds);
+        Map<UUID, TripStatsResponse> stats = new HashMap<>();
+        for (Trip trip : trips) {
+            UUID id = trip.getId();
+            stats.put(id, tripStats(trip, activityCounts.getOrDefault(id, 0), checkinCounts.getOrDefault(id, 0),
+                    memberCounts.getOrDefault(id, 0), spending.getOrDefault(id, BigDecimal.ZERO)));
+        }
+
+        // Owned trips need no member row: owning the trip already decides the role.
+        List<UUID> notOwned = trips.stream()
+                .filter(trip -> !viewerId.equals(trip.getOwnerId()))
+                .map(Trip::getId)
+                .toList();
+        Map<UUID, TripMember> viewerMembership = notOwned.isEmpty()
+                ? Map.of()
+                : tripMemberRepository.findByTripIdsAndUserId(notOwned, viewerId).stream()
+                        .collect(Collectors.toMap(TripMember::getTripId, member -> member,
+                                (first, second) -> first));
+
+        Map<UUID, List<MediaAsset>> assetsByTrip = mediaAssetRepository.findTripMemoriesByTripIds(tripIds);
+        List<MediaAsset> allAssets = assetsByTrip.values().stream().flatMap(List::stream).toList();
+        Map<UUID, User> uploaders = uploadersFor(allAssets);
+        Set<UUID> activityIds = allAssets.stream()
+                .map(MediaAsset::getActivityId)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+        Map<UUID, String> activityNames = activityIds.isEmpty()
+                ? Map.of()
+                : activityRepository.findNamesByIds(activityIds);
+        Map<UUID, List<MemoryImageResponse>> memories = new HashMap<>();
+        assetsByTrip.forEach((tripId, assets) -> memories.put(tripId,
+                MediaAssetResponseMapper.toImageResponses(assets, uploaders, activityNames)));
+
+        Set<UUID> ownerIds = trips.stream()
+                .map(Trip::getOwnerId)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+        Map<UUID, User> owners = ownerIds.isEmpty()
+                ? Map.of()
+                : userRepository.findByIds(ownerIds).stream()
+                        .collect(Collectors.toMap(User::getId, user -> user, (first, second) -> first));
+
+        return new TripListData(stats, viewerMembership, memories,
+                tripDestinationRepository.findByTripIds(tripIds), owners);
+    }
+
     private TripResponse mapToTripResponse(Trip trip, UUID userId) {
-        return mapToTripResponse(trip, userId, null, null);
+        return mapToTripResponse(trip, userId, null);
     }
 
     /**
-     * @param preloadedOwner   the owner row when the caller already holds it, so a list of trips
-     *                         owned by one person does not load that person once per trip
-     * @param membersByTripId  the viewer's member row per trip when the caller batch-loaded them;
-     *                         {@code null} falls back to one lookup, an absent key means the
-     *                         viewer is not a member of that trip
+     * @param listData what {@link #loadTripListData} read for the list this trip is part of;
+     *                 {@code null} for a single trip, which is then read on its own
      */
-    private TripResponse mapToTripResponse(Trip trip, UUID userId,
-                                           User preloadedOwner,
-                                           Map<UUID, TripMember> membersByTripId) {
-        TripStatsResponse stats = calculateTripStats(trip);
+    private TripResponse mapToTripResponse(Trip trip, UUID userId, TripListData listData) {
+        UUID tripId = trip.getId();
+        TripStatsResponse stats = listData != null ? listData.stats().get(tripId) : calculateTripStats(trip);
 
         // Auto fill cover image if not set
         String coverImageUrl = trip.getCoverImageUrl();
@@ -1050,41 +1114,32 @@ public class TripServiceImpl implements TripService {
             coverImageUrl = locationImageService.getImageForDestination(trip.getDestination());
         }
 
-        // Determine user role in this trip
+        // The owner first (most important), then the member row; an OWNER member row is the
+        // fallback for old data. Neither: the viewer has no role in this trip.
         String userRole = null;
-        log.info("ðŸ” Mapping trip: {}, ownerId: {}, userId: {}", trip.getName(), trip.getOwnerId(), userId);
-
-        // Check if user is owner first (most important)
         if (trip.getOwnerId() != null && trip.getOwnerId().equals(userId)) {
             userRole = "OWNER";
-            log.info("âœ… User is OWNER (from trip.ownerId)");
         } else {
-            // Check if user is member
-            var member = membersByTripId != null
-                    ? Optional.ofNullable(membersByTripId.get(trip.getId()))
-                    : tripMemberRepository.findByTripIdAndUserId(trip.getId(), userId);
-            if (member.isPresent()) {
-                // If member role is OWNER, use it (fallback for old data)
-                if (member.get().getRole() == MemberRole.OWNER) {
-                    userRole = "OWNER";
-                    log.info("âœ… User is OWNER (from trip_members)");
-                } else {
-                    userRole = member.get().getRole().toString();
-                    log.info("âœ… User is member with role: {}", userRole);
-                }
-            } else {
-                log.warn("âš ï¸ User is not owner and not member - tripId: {}, userId: {}", trip.getId(), userId);
+            TripMember member = listData != null
+                    ? listData.viewerMembership().get(tripId)
+                    : tripMemberRepository.findByTripIdAndUserId(tripId, userId).orElse(null);
+            if (member != null) {
+                userRole = member.getRole().toString();
             }
         }
 
-        List<MemoryImageResponse> memoryImages = getTripMemoryImages(trip.getId());
+        List<MemoryImageResponse> memoryImages = listData != null
+                ? listData.memories().getOrDefault(tripId, List.of())
+                : getTripMemoryImages(tripId);
         List<String> memoryImageUrls = getMemoryImageUrls(memoryImages);
-        List<TripDestinationResponse> destinationResponses = destinationResponses(trip);
+        List<TripDestinationResponse> destinationResponses = listData != null
+                ? destinationResponses(trip, listData.destinations().get(tripId))
+                : destinationResponses(trip);
         User owner;
         if (trip.getOwnerId() == null) {
             owner = null;
-        } else if (preloadedOwner != null && trip.getOwnerId().equals(preloadedOwner.getId())) {
-            owner = preloadedOwner;
+        } else if (listData != null) {
+            owner = listData.owners().get(trip.getOwnerId());
         } else {
             owner = userRepository.findById(trip.getOwnerId()).orElse(null);
         }
@@ -1193,6 +1248,11 @@ public class TripServiceImpl implements TripService {
                 .map(e -> e.getAmountInTripCurrency() != null ? e.getAmountInTripCurrency() : e.getAmount())
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
 
+        return tripStats(trip, totalItems, checkedInItems, totalMembers, totalExpenses);
+    }
+
+    private static TripStatsResponse tripStats(Trip trip, int totalItems, int checkedInItems,
+                                               int totalMembers, BigDecimal totalExpenses) {
         BigDecimal remainingBudget = trip.getBudget() != null ? trip.getBudget().subtract(totalExpenses) : BigDecimal.ZERO;
 
         return TripStatsResponse.builder()
@@ -2776,7 +2836,7 @@ public class TripServiceImpl implements TripService {
     @Override
     @Transactional(readOnly = true)
     public List<TripResponse> getProfileTrips(UUID targetUserId, UUID viewerId) {
-        User profileOwner = userRepository.findById(targetUserId)
+        userRepository.findById(targetUserId)
                 .orElseThrow(() -> new BusinessException(ErrorConstant.NOT_FOUND, "User not found"));
 
         boolean isSelf = viewerId != null && viewerId.equals(targetUserId);
@@ -2785,17 +2845,6 @@ public class TripServiceImpl implements TripService {
                 : withoutTakenDown(tripRepository.findPublicTripsByOwnerId(targetUserId, listingRules()));
 
         UUID mapViewerId = viewerId != null ? viewerId : targetUserId;
-
-        // Every trip here is owned by the profile's user, and the viewer is one person: both
-        // lookups are the same row over and over. A signed-in stranger opening a profile used
-        // to cost two queries per trip before the trip itself was read.
-        Map<UUID, TripMember> viewerMembership = mapViewerId.equals(targetUserId)
-                ? Map.of()
-                : tripMemberRepository
-                        .findByTripIdsAndUserId(trips.stream().map(Trip::getId).toList(), mapViewerId)
-                        .stream()
-                        .collect(Collectors.toMap(TripMember::getTripId, member -> member,
-                                (first, second) -> first));
 
         // The owner's own trips (their thread is readable to them) or someone else's public
         // trips (readable to anyone): every count here is what the comments endpoint gives.
@@ -2806,9 +2855,10 @@ public class TripServiceImpl implements TripService {
                 ? Map.of()
                 : tripHelpfulVoteRepository.findByTripIdsAndUserId(
                         trips.stream().map(Trip::getId).toList(), viewerId);
+        TripListData listData = loadTripListData(trips, mapViewerId);
         return trips.stream()
                 .map(trip -> {
-                    TripResponse response = mapToTripResponse(trip, mapViewerId, profileOwner, viewerMembership);
+                    TripResponse response = mapToTripResponse(trip, mapViewerId, listData);
                     response.setCommentCount(commentCounts.getOrDefault(trip.getId(), 0));
                     TripHelpfulVote vote = viewerVotes.get(trip.getId());
                     response.setHasVotedHelpful(vote == null ? null : vote.isHelpful());

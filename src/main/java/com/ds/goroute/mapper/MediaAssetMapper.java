@@ -16,6 +16,8 @@ public interface MediaAssetMapper {
     List<MediaAsset> selectByActivityId(@Param("activityId") UUID activityId);
     int countByTripId(@Param("tripId") UUID tripId);
     List<MediaAsset> selectTripMemoriesByTripId(@Param("tripId") UUID tripId);
+    /** {@link #selectTripMemoriesByTripId} for many trips; each trip's rows keep its gallery order. */
+    List<MediaAsset> selectTripMemoriesByTripIds(@Param("tripIds") List<UUID> tripIds);
     List<MediaAsset> selectTripMemoriesByActivityId(@Param("activityId") UUID activityId);
     int countTripMemoriesByTripId(@Param("tripId") UUID tripId);
     List<MediaAsset> selectByEntity(@Param("entityType") String entityType,

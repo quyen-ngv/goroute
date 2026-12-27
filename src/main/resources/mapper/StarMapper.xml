@@ -126,18 +126,33 @@
         LIMIT #{limit}
     </select>
 
-    <select id="findEligibleCompletionCandidates" resultType="com.ds.goroute.entity.TripCompletionCandidate">
-        SELECT t.id AS trip_id, t.owner_id, COUNT(DISTINCT a.id) AS activity_count
+    <!--
+        Only trips with a Star still to earn: one per 5 activities, at most 3, minus the ones
+        already granted (reference keys of StarService#awardEligibleTripCompletions). Without
+        that every finished public trip came back each hour, forever.
+    -->
+    <select id="findEligibleCompletionCandidates" resultType="com.ds.goroute.entity.TripCompletionCandidate"
+            timeout="55">
+        SELECT t.id AS trip_id, t.owner_id, stops.activity_count
         FROM trips t
-        LEFT JOIN activities a ON a.trip_id = t.id
-        LEFT JOIN media_assets ma
-          ON ma.trip_id = t.id
-         AND ma.entity_type IN ('TRIP_MEMORY', 'TRIP_ACTIVITY_MEMORY')
-         AND ma.deleted_at IS NULL
+        CROSS JOIN LATERAL (
+            SELECT COUNT(*) AS activity_count FROM activities a WHERE a.trip_id = t.id
+        ) stops
         WHERE t.end_date &lt; CURRENT_DATE
           AND t.visibility = 'PUBLIC'
           AND t.is_deleted = FALSE
-        GROUP BY t.id, t.owner_id
-        HAVING COUNT(DISTINCT a.id) &gt;= 5 AND COUNT(DISTINCT ma.id) &gt;= 5
+          AND NOT EXISTS (
+              SELECT 1 FROM star_transactions s WHERE s.reference_key = 'completed_trip:' || t.id || ':3'
+          )
+          AND LEAST(3, stops.activity_count / 5) &gt; (
+              SELECT COUNT(*) FROM star_transactions s
+              WHERE s.reference_key IN ('completed_trip:' || t.id, 'completed_trip:' || t.id || ':2')
+          )
+          AND (
+              SELECT COUNT(*) FROM media_assets ma
+              WHERE ma.trip_id = t.id
+                AND ma.entity_type IN ('TRIP_MEMORY', 'TRIP_ACTIVITY_MEMORY')
+                AND ma.deleted_at IS NULL
+          ) &gt;= 5
     </select>
 </mapper>

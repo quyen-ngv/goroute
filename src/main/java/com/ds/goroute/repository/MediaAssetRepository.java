@@ -17,6 +17,8 @@ public interface MediaAssetRepository {
 
     /** Trip memory rows only; other media now also carries trip/activity ids. */
     List<MediaAsset> findTripMemoriesByTripId(UUID tripId);
+    /** {@link #findTripMemoriesByTripId} for many trips; a trip with none is absent. */
+    Map<UUID, List<MediaAsset>> findTripMemoriesByTripIds(Collection<UUID> tripIds);
     List<MediaAsset> findTripMemoriesByActivityId(UUID activityId);
     int countTripMemoriesByTripId(UUID tripId);
 

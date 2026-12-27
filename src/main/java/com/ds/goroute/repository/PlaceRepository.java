@@ -122,11 +122,12 @@ public interface PlaceRepository {
     java.util.Map<UUID, List<com.ds.goroute.entity.PlaceTranslation>> findTranslationsByPlaceIds(
             java.util.Collection<UUID> placeIds);
 
-    /**
-     * Place id → hash of what the search index reads of it by name (visibility, title, aliases,
-     * every translated name), for every place.
-     */
-    java.util.Map<UUID, String> findSearchNameHashes();
+    /** The oldest changes the search index has not read yet, one per change, so a place may repeat. */
+    List<com.ds.goroute.entity.PlaceSearchChange> findSearchChanges(int limit);
+
+    void deleteSearchChanges(java.util.Collection<Long> changeIds);
+
+    void deleteAllSearchChanges();
 
     List<Place> findAll();
 

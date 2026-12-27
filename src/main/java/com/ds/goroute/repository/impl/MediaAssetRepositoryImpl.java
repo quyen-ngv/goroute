@@ -109,6 +109,17 @@ public class MediaAssetRepositoryImpl implements MediaAssetRepository {
     private static final int TRIP_ID_BATCH_SIZE = 500;
 
     @Override
+    public Map<UUID, List<MediaAsset>> findTripMemoriesByTripIds(Collection<UUID> tripIds) {
+        Map<UUID, List<MediaAsset>> byTrip = new HashMap<>();
+        for (List<UUID> batch : Lists.partition(distinctTripIds(tripIds), TRIP_ID_BATCH_SIZE)) {
+            for (MediaAsset asset : mediaAssetMapper.selectTripMemoriesByTripIds(batch)) {
+                byTrip.computeIfAbsent(asset.getTripId(), ignored -> new ArrayList<>()).add(asset);
+            }
+        }
+        return byTrip;
+    }
+
+    @Override
     public Map<UUID, List<MediaAsset>> findTripMemoryPreviewsByTripIds(Collection<UUID> tripIds, int perTrip) {
         List<UUID> ids = distinctTripIds(tripIds);
         if (ids.isEmpty() || perTrip <= 0) {

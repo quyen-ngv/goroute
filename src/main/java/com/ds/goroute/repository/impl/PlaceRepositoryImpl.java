@@ -219,12 +219,20 @@ public class PlaceRepositoryImpl implements PlaceRepository {
     }
 
     @Override
-    public java.util.Map<UUID, String> findSearchNameHashes() {
-        java.util.Map<UUID, String> hashes = new java.util.HashMap<>();
-        for (com.ds.goroute.entity.PlaceSearchNameHash row : placeMapper.findSearchNameHashes()) {
-            hashes.put(row.getId(), row.getNameHash());
+    public List<com.ds.goroute.entity.PlaceSearchChange> findSearchChanges(int limit) {
+        return placeMapper.findSearchChanges(limit);
+    }
+
+    @Override
+    public void deleteSearchChanges(java.util.Collection<Long> changeIds) {
+        if (!changeIds.isEmpty()) {
+            placeMapper.deleteSearchChanges(changeIds);
         }
-        return hashes;
+    }
+
+    @Override
+    public void deleteAllSearchChanges() {
+        placeMapper.deleteAllSearchChanges();
     }
 
     @Override

@@ -111,6 +111,7 @@
         UPDATE users
         SET last_login_at = NOW()
         WHERE id = #{id,javaType=java.util.UUID,jdbcType=OTHER}
+          AND (last_login_at IS NULL OR last_login_at &lt; NOW() - INTERVAL '5 minutes')
           AND deleted_at IS NULL
           AND (last_login_at IS NULL OR last_login_at &lt; NOW() - INTERVAL '5 minutes')
     </update>

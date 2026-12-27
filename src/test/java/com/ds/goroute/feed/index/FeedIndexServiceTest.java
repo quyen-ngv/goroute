@@ -104,7 +104,6 @@ class FeedIndexServiceTest {
 
         assertThat(rescored).isEqualTo(2);
         var order = inOrder(items);
-        order.verify(items).markImpressionsDirty(any());
         order.verify(items).refreshCounts(dirty);
         ArgumentCaptor<Collection<FeedItemRow>> written = ArgumentCaptor.forClass(Collection.class);
         order.verify(items).updateScores(written.capture());
@@ -112,6 +111,29 @@ class FeedIndexServiceTest {
         assertThat(rows.get(0).isRecommendOk()).as("a one-stop trip without photos").isFalse();
         assertThat(rows.get(1).isRecommendOk()).isTrue();
         assertThat(rows.get(1).getEngagementScore()).isGreaterThan(rows.get(0).getEngagementScore());
+    }
+
+    @Test
+    void newViewersAreAddedInWindowsThatFollowEachOther() {
+        LocalDateTime start = LocalDateTime.now().minusMinutes(5);
+        org.springframework.test.util.ReflectionTestUtils.setField(service, "impressionsCountedUntil", start);
+        when(items.addNewImpressions(any(), any()))
+                .thenThrow(new IllegalStateException("statement timeout")).thenReturn(1);
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> service.refreshStats())
+                .isInstanceOf(IllegalStateException.class);
+        service.refreshStats();
+        service.refreshStats();
+
+        ArgumentCaptor<LocalDateTime> after = ArgumentCaptor.forClass(LocalDateTime.class);
+        ArgumentCaptor<LocalDateTime> until = ArgumentCaptor.forClass(LocalDateTime.class);
+        org.mockito.Mockito.verify(items, org.mockito.Mockito.atLeast(2))
+                .addNewImpressions(after.capture(), until.capture());
+        assertThat(after.getAllValues().get(0)).isEqualTo(start);
+        assertThat(after.getAllValues().get(1)).as("a failed window is counted again").isEqualTo(start);
+        for (int i = 2; i < after.getAllValues().size(); i++) {
+            assertThat(after.getAllValues().get(i)).isEqualTo(until.getAllValues().get(i - 1));
+        }
     }
 
     @Test

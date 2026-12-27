@@ -281,6 +281,21 @@ class WebSocketConfigTest {
         verify(marketplaceAccess).requireAccess(conversationId, userId);
     }
 
+    @Test
+    void aBusyConversationIsCheckedOncePerMemberNotOncePerMessage() {
+        UUID userId = UUID.randomUUID();
+        UUID conversationId = UUID.randomUUID();
+        sessionRegistry.register("session-1", userId);
+        ChannelInterceptor interceptor = outboundInterceptor();
+
+        for (int message = 0; message < 3; message++) {
+            assertThat(interceptor.preSend(
+                    brokerMessage("/topic/marketplace/conversations/" + conversationId, "session-1"), channel))
+                    .isNotNull();
+        }
+        verify(marketplaceAccess, org.mockito.Mockito.times(1)).requireAccess(conversationId, userId);
+    }
+
     /**
      * The privacy rule that the subscribe-time check cannot keep on its own: somebody removed
      * from a trip, or blocked, holds an open subscription until they close the app.

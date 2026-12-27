@@ -16,6 +16,9 @@ public interface CheckinMapper {
     List<Checkin> selectByActivityId(@Param("activityId") UUID activityId);
     
     List<Checkin> selectByTripId(@Param("tripId") UUID tripId);
+
+    /** Check-ins per trip; trips with none have no row. */
+    List<com.ds.goroute.entity.TripCount> countByTripIds(@Param("tripIds") List<UUID> tripIds);
     
     List<Checkin> selectByUserId(@Param("userId") UUID userId);
     

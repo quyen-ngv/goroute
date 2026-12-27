@@ -20,6 +20,9 @@ public interface ExpenseMapper {
     List<Expense> selectAll();
     
     List<Expense> selectByTripId(@Param("tripId") UUID tripId);
+
+    /** Spending per trip in the trip's currency; trips with none have no row. */
+    List<com.ds.goroute.entity.TripAmount> sumByTripIds(@Param("tripIds") List<UUID> tripIds);
     
     List<Expense> selectByActivityId(@Param("activityId") UUID activityId);
     

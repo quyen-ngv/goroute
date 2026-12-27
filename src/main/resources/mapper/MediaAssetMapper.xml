@@ -199,6 +199,18 @@
     <!-- The first perTrip memories of each trip, in gallery order. One LIMITed read per trip
          (idx_media_assets_trip_memory_preview, V260) instead of numbering every memory of every
          trip on the page: a trip with two thousand photos costs six rows, not two thousand. -->
+    <select id="selectTripMemoriesByTripIds" resultMap="MediaAssetResultMap">
+        SELECT <include refid="assetColumns"/> FROM media_assets
+        WHERE trip_id IN
+        <foreach collection="tripIds" item="tripId" open="(" separator="," close=")">
+            #{tripId,javaType=java.util.UUID,jdbcType=OTHER}
+        </foreach>
+        AND entity_type IN ('TRIP_MEMORY', 'TRIP_ACTIVITY_MEMORY')
+        AND (asset_role IS NULL OR asset_role = 'MEMORY')
+        AND deleted_at IS NULL
+        ORDER BY COALESCE(position, 32767), COALESCE(taken_at, created_at) DESC
+    </select>
+
     <select id="selectTripMemoryPreviewsByTripIds" resultMap="MediaAssetResultMap">
         SELECT <include refid="assetColumns"/>
         FROM unnest(ARRAY[

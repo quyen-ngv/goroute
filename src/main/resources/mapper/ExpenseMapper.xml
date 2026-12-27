@@ -47,6 +47,16 @@
         SELECT * FROM expenses WHERE id = #{id,javaType=java.util.UUID,jdbcType=OTHER}
     </select>
 
+    <select id="sumByTripIds" resultType="com.ds.goroute.entity.TripAmount">
+        SELECT trip_id, SUM(COALESCE(amount_in_trip_currency, amount)) AS total
+        FROM expenses
+        WHERE trip_id IN
+        <foreach collection="tripIds" item="tripId" open="(" separator="," close=")">
+            #{tripId,javaType=java.util.UUID,jdbcType=OTHER}
+        </foreach>
+        GROUP BY trip_id
+    </select>
+
     <select id="selectByTripId" parameterType="java.util.UUID" resultMap="ExpenseResultMap">
         SELECT * FROM expenses WHERE trip_id = #{tripId,javaType=java.util.UUID,jdbcType=OTHER}
         ORDER BY expense_date DESC, created_at DESC

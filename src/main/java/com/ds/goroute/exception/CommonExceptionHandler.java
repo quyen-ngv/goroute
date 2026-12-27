@@ -207,10 +207,26 @@ public class CommonExceptionHandler {
 
     @ExceptionHandler(Exception.class)
     public ResponseEntity<BaseResponse<?>> handleUnexpectedException(Exception exception) {
+        if (isConnectionPoolTimeout(exception)) {
+            return handleBusinessException(new BusinessException(ErrorConstant.SERVER_BUSY));
+        }
         log.error("Unhandled API exception for {} {}",
                 httpServletRequest.getMethod(), httpServletRequest.getRequestURI(), exception);
         return response(ErrorConstant.INTERNAL_SERVER_ERROR, "Internal server error", null,
                 HttpStatus.INTERNAL_SERVER_ERROR);
+    }
+
+    /**
+     * No pooled database connection came free in time. Hikari's exception arrives wrapped
+     * differently by the transaction manager and by MyBatis, so the cause chain is what is read.
+     */
+    private static boolean isConnectionPoolTimeout(Throwable exception) {
+        for (Throwable cause = exception; cause != null; cause = cause.getCause()) {
+            if (cause instanceof java.sql.SQLTransientConnectionException) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private ResponseEntity<BaseResponse<?>> invalidParameters(List<ErrorViolation> errors) {

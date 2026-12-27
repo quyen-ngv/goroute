@@ -111,8 +111,12 @@ public interface PlaceMapper {
     /** Single row of the columns the Lucene index stores. */
     Place findSearchIndexRow(@Param("id") UUID id);
 
-    /** Every place with the hash of its searchable names (title, aliases, translations) and visibility. */
-    List<com.ds.goroute.entity.PlaceSearchNameHash> findSearchNameHashes();
+    /** The oldest entries of {@code place_search_changes} (V328), one per change, so a place may repeat. */
+    List<com.ds.goroute.entity.PlaceSearchChange> findSearchChanges(@Param("limit") int limit);
+
+    int deleteSearchChanges(@Param("ids") java.util.Collection<Long> ids);
+
+    int deleteAllSearchChanges();
 
     List<Place> findAll();
 

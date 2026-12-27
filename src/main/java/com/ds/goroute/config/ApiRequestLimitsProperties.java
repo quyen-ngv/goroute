@@ -24,4 +24,9 @@ public class ApiRequestLimitsProperties {
     @Min(1)
     @Max(100_000)
     private int maxResultLimit = 500;
+
+    /** Requests one signed-in user may make per minute, all endpoints together; 0 = no limit. */
+    @Min(0)
+    @Max(1_000_000)
+    private int maxRequestsPerMinutePerUser = 600;
 }

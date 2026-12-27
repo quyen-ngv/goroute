@@ -16,6 +16,9 @@ public interface ExpenseRepository {
     List<Expense> findAll();
     
     List<Expense> findByTripId(UUID tripId);
+
+    /** Spending per trip in the trip's currency, in one query; a trip with none is absent. */
+    java.util.Map<UUID, java.math.BigDecimal> sumByTripIds(java.util.Collection<UUID> tripIds);
     
     List<Expense> findByActivityId(UUID activityId);
     

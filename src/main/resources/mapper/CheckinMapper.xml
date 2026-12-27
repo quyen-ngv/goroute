@@ -29,6 +29,17 @@
         ORDER BY checked_in_at DESC
     </select>
 
+    <select id="countByTripIds" resultType="com.ds.goroute.entity.TripCount">
+        SELECT a.trip_id, COUNT(*) AS item_count
+        FROM checkins c
+        JOIN activities a ON c.activity_id = a.id
+        WHERE a.trip_id IN
+        <foreach collection="tripIds" item="tripId" open="(" separator="," close=")">
+            #{tripId,javaType=java.util.UUID,jdbcType=OTHER}
+        </foreach>
+        GROUP BY a.trip_id
+    </select>
+
     <select id="selectByTripId" parameterType="java.util.UUID" resultMap="CheckinResultMap">
         SELECT c.* FROM checkins c
         JOIN activities a ON c.activity_id = a.id

@@ -36,12 +36,19 @@ public interface FeedItemMapper {
     /** Drops rows whose source post no longer exists at all (a hard-deleted review). */
     int deleteOrphans(@Param("itemType") String itemType, @Param("ids") Collection<UUID> ids);
 
-    /** Marks posts with a new viewer since {@code since} so their impression count is recounted. */
-    int markImpressionsDirty(@Param("since") LocalDateTime since);
+    /**
+     * Adds the viewers who first saw a post in ({@code after}, {@code until}] to its impression
+     * count and marks it for rescoring. Windows must follow each other without overlap.
+     */
+    int addNewImpressions(@Param("after") LocalDateTime after, @Param("until") LocalDateTime until);
+
+    /** Counts every viewer of these posts up to {@code until}, the end of the last added window. */
+    int recountImpressions(@Param("itemType") String itemType, @Param("ids") Collection<UUID> ids,
+                           @Param("until") LocalDateTime until);
 
     List<FeedKey> selectDirty(@Param("limit") int limit);
 
-    /** Recounts likes, comments, saves, impressions, hides and reports of these posts. */
+    /** Recounts likes, comments, saves, hides and reports of these posts. */
     int refreshCounts(@Param("keys") Collection<FeedKey> keys);
 
     List<FeedItemRow> selectByKeys(@Param("keys") Collection<FeedKey> keys);
@@ -53,7 +60,7 @@ public interface FeedItemMapper {
     /** Writes the scores computed in Java and clears stats_dirty. */
     int updateScores(@Param("rows") Collection<FeedItemRow> rows);
 
-    /** Night reconcile: queues recent posts and rows not rescored for a week. */
+    /** Night reconcile: queues recent posts and rows not rescored or not re-indexed for a week. */
     int enqueueForReconcile(@Param("recentSince") LocalDateTime recentSince,
                             @Param("staleBefore") LocalDateTime staleBefore);
 

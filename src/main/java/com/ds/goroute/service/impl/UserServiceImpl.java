@@ -30,6 +30,8 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.web.multipart.MultipartFile;
 
 import com.ds.goroute.dto.ProfileStoryHighlight;
@@ -95,6 +97,15 @@ public class UserServiceImpl implements UserService {
             com.github.benmanes.caffeine.cache.Caffeine.newBuilder()
                     .expireAfterWrite(java.time.Duration.ofSeconds(60))
                     .maximumSize(16)
+                    .build();
+    /**
+     * The nine counts of a profile, which the app asks for on nearly every open. Following
+     * someone drops both people's entries at once; any other number may lag by this long.
+     */
+    private final com.github.benmanes.caffeine.cache.Cache<ProfileStatsKey, ProfileStats> profileStatsCache =
+            com.github.benmanes.caffeine.cache.Caffeine.newBuilder()
+                    .expireAfterWrite(java.time.Duration.ofSeconds(30))
+                    .maximumSize(20_000)
                     .build();
 
     @Override
@@ -244,6 +255,7 @@ public class UserServiceImpl implements UserService {
         ensureUserExists(userId);
         ensureUserExists(targetUserId);
         userRepository.follow(userId, targetUserId);
+        forgetProfileStatsAfterCommit(userId, targetUserId);
     }
 
     @Override
@@ -252,6 +264,27 @@ public class UserServiceImpl implements UserService {
         ensureUserExists(userId);
         ensureUserExists(targetUserId);
         userRepository.unfollow(userId, targetUserId);
+        forgetProfileStatsAfterCommit(userId, targetUserId);
+    }
+
+    /** After the commit: dropped earlier, a concurrent read would cache the old numbers again. */
+    private void forgetProfileStatsAfterCommit(UUID... userIds) {
+        Runnable forget = () -> {
+            for (UUID id : userIds) {
+                profileStatsCache.invalidate(new ProfileStatsKey(id, true));
+                profileStatsCache.invalidate(new ProfileStatsKey(id, false));
+            }
+        };
+        if (!TransactionSynchronizationManager.isSynchronizationActive()) {
+            forget.run();
+            return;
+        }
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+                forget.run();
+            }
+        });
     }
 
     /**
@@ -259,12 +292,13 @@ public class UserServiceImpl implements UserService {
      * used to reach storage directly with no size, type or content check at all, which
      * made them the widest hole in the product: an avatar renders on every review, every
      * comment and every feed row.
+     *
+     * <p>No transaction here on purpose: it would hold a database connection for the whole
+     * upload. The row is read after the upload, so a profile edit made meanwhile is kept.
      */
     @Override
-    @Transactional
     public String updateAvatar(UUID userId, MultipartFile file) {
-        User user = userRepository.findById(userId)
-                .orElseThrow(() -> new BusinessException(ErrorConstant.NOT_FOUND, "User not found"));
+        ensureUserExists(userId);
 
         ImageUploadOutcome outcome = fileUploadService.uploadImage(
                 ImageUploadRequest.of(userId, ImageUploadRequest.ImageEntryPoint.USER_AVATAR,
@@ -278,6 +312,8 @@ public class UserServiceImpl implements UserService {
                     outcome.failureMessage());
         }
 
+        User user = userRepository.findById(userId)
+                .orElseThrow(() -> new BusinessException(ErrorConstant.NOT_FOUND, "User not found"));
         String avatarUrl = outcome.url();
         user.setAvatarUrl(avatarUrl);
         userRepository.updateById(user);
@@ -420,6 +456,14 @@ public class UserServiceImpl implements UserService {
      *                            check-ins count too, exactly as their own lists show them
      */
     private ProfileStats getProfileStats(UUID userId, boolean includePrivateTrips) {
+        return profileStatsCache.get(new ProfileStatsKey(userId, includePrivateTrips),
+                key -> countProfileStats(key.userId(), key.includePrivateTrips()));
+    }
+
+    private record ProfileStatsKey(UUID userId, boolean includePrivateTrips) {
+    }
+
+    private ProfileStats countProfileStats(UUID userId, boolean includePrivateTrips) {
         int tripCount = includePrivateTrips
                 ? tripRepository.countTripsByOwnerId(userId)
                 : tripRepository.countPublicTripsByOwnerId(userId,

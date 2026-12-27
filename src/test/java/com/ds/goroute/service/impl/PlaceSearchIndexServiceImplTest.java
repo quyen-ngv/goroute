@@ -865,4 +865,32 @@ class PlaceSearchIndexServiceImplTest {
                 .visibilityStatus(PlaceVisibilityStatus.ACTIVE)
                 .build();
     }
+
+    @Test
+    void theSyncIndexesListedPlacesRemovesDeletedOnesAndClearsWhatItRead() {
+        UUID deleted = UUID.randomUUID();
+        when(placeRepository.findSearchChanges(org.mockito.ArgumentMatchers.anyInt())).thenReturn(List.of(
+                new com.ds.goroute.entity.PlaceSearchChange(1L, deleted),
+                new com.ds.goroute.entity.PlaceSearchChange(2L, deleted)));
+        when(placeRepository.findSearchIndexRow(deleted)).thenReturn(java.util.Optional.empty());
+
+        searchService.syncWithDatabase();
+
+        org.mockito.Mockito.verify(placeRepository, org.mockito.Mockito.times(1)).findSearchIndexRow(deleted);
+        org.mockito.Mockito.verify(placeRepository).deleteSearchChanges(List.of(1L, 2L));
+        org.mockito.Mockito.verify(placeRepository, org.mockito.Mockito.never()).deleteAllSearchChanges();
+    }
+
+    @Test
+    void aBigImportClearsTheListAndRebuildsInstead() {
+        when(placeRepository.findSearchChanges(org.mockito.ArgumentMatchers.anyInt())).thenReturn(
+                java.util.stream.LongStream.rangeClosed(1, 1_001)
+                        .mapToObj(id -> new com.ds.goroute.entity.PlaceSearchChange(id, UUID.randomUUID()))
+                        .toList());
+
+        searchService.syncWithDatabase();
+
+        org.mockito.Mockito.verify(placeRepository).deleteAllSearchChanges();
+        org.mockito.Mockito.verify(placeRepository, org.mockito.Mockito.never()).findSearchIndexRow(any());
+    }
 }

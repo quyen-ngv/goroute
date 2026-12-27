@@ -8,6 +8,8 @@ import com.ds.goroute.service.realtime.RealtimeSessionRegistry;
 import com.ds.goroute.service.realtime.TripRealtimeAccessCache;
 import com.ds.goroute.type.UserRealtimeEventType;
 import com.ds.goroute.utils.JwtUtils;
+import com.github.benmanes.caffeine.cache.Cache;
+import com.github.benmanes.caffeine.cache.Caffeine;
 import io.jsonwebtoken.Claims;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
@@ -32,6 +34,7 @@ import org.springframework.web.socket.config.annotation.StompEndpointRegistry;
 import org.springframework.web.socket.config.annotation.WebSocketMessageBrokerConfigurer;
 
 import java.security.Principal;
+import java.time.Duration;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -63,6 +66,17 @@ public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
     /** Server-to-client and expected client-to-server heart-beat, per the realtime contract. */
     static final long HEARTBEAT_MILLIS = 10_000;
     private static final int CANONICAL_UUID_LENGTH = 36;
+    /**
+     * How long somebody who left a conversation may still receive its messages. Kept to seconds
+     * because, unlike a trip, nothing tells this class when a meetup, an event or a partner
+     * team loses a member.
+     */
+    private static final Duration CONVERSATION_GRANT_TTL = Duration.ofSeconds(5);
+
+    private final Cache<ConversationReader, Boolean> conversationReadGrants = Caffeine.newBuilder()
+            .expireAfterWrite(CONVERSATION_GRANT_TTL)
+            .maximumSize(100_000)
+            .build();
 
     private final MarketplaceConversationAccessService marketplaceConversationAccessService;
     private final TripAccessGuard tripAccessGuard;
@@ -245,10 +259,25 @@ public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
             UUID subscriberId = resolveOutboundUserId(accessor);
             // Membership changed after SUBSCRIBE; the thread is no longer theirs.
             return subscriberId != null
-                    && isGranted(() -> marketplaceConversationAccessService.requireAccess(conversationId, subscriberId));
+                    && answersYes(() -> canReadConversation(conversationId, subscriberId));
         }
         // No other topic can be subscribed to, so nothing legitimate is lost here.
         return false;
+    }
+
+    /**
+     * The per-message check, remembered for {@link #CONVERSATION_GRANT_TTL}: without it a message
+     * in a busy group costs at least two queries per member. Only a yes is kept; a refusal throws
+     * and is asked again next time.
+     */
+    private boolean canReadConversation(UUID conversationId, UUID userId) {
+        return conversationReadGrants.get(new ConversationReader(conversationId, userId), key -> {
+            marketplaceConversationAccessService.requireAccess(key.conversationId(), key.userId());
+            return Boolean.TRUE;
+        });
+    }
+
+    private record ConversationReader(UUID conversationId, UUID userId) {
     }
 
     /** Runs a check that answers by returning normally or throwing; a throw is a no. */

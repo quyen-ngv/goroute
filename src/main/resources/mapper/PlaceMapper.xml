@@ -667,19 +667,19 @@
       ward job) is picked up without a restart. The locale order is byte order, so the hash does
       not depend on the collation.
     -->
-    <select id="findSearchNameHashes" resultType="com.ds.goroute.entity.PlaceSearchNameHash">
-        SELECT p.id AS id,
-               md5(concat_ws(E'\n', p.visibility_status, p.title, array_to_string(p.search_aliases, E'\n'),
-                   (SELECT string_agg(t.locale || '=' || COALESCE(t.name, ''), E'\n' ORDER BY t.locale COLLATE "C")
-                    FROM place_translations t WHERE t.place_id = p.id),
-                   COALESCE(p.address, ''), COALESCE(p.ward_code, ''), COALESCE(p.province_code, ''),
-                   COALESCE(p.category, ''), COALESCE(array_to_string(p.sub_types, ','), ''),
-                   COALESCE(p.latitude::text, ''), COALESCE(p.longitude::text, ''), COALESCE(p.place_group, ''),
-                   COALESCE(p.destinations::text, ''), COALESCE(p.status, ''),
-                   COALESCE((SELECT string_agg(pf.food_id::text, ',' ORDER BY pf.food_id)
-                             FROM place_foods pf WHERE pf.place_id = p.id), ''))) AS nameHash
-        FROM places p
+    <select id="findSearchChanges" resultType="com.ds.goroute.entity.PlaceSearchChange">
+        SELECT id, place_id FROM place_search_changes ORDER BY id LIMIT #{limit}
     </select>
+
+    <delete id="deleteSearchChanges">
+        DELETE FROM place_search_changes
+        WHERE id IN
+        <foreach item="id" collection="ids" open="(" separator="," close=")">#{id}</foreach>
+    </delete>
+
+    <delete id="deleteAllSearchChanges">
+        DELETE FROM place_search_changes
+    </delete>
 
     <select id="findSearchIndexPage" resultMap="PlaceResultMap">
         SELECT <include refid="PlaceSearchIndexColumns"/>
@@ -698,7 +698,7 @@
       place id; each trip counts once, deleted trips and REJECTED activities not at all. Removed
       check-ins do not count. Set-based, so the nightly run over every place is one statement.
     -->
-    <select id="recomputeUsageCounts" resultType="java.util.UUID" flushCache="true" useCache="false">
+    <select id="recomputeUsageCounts" timeout="55" resultType="java.util.UUID" flushCache="true" useCache="false">
         WITH activity_places AS (
             SELECT a.place_ref_id AS place_uuid, a.trip_id
             FROM activities a

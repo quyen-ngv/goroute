@@ -70,7 +70,8 @@ class TripMemoryServiceImplTest {
             fileUploadService,
             imageStorageCleanupService,
             notificationHelper,
-            mock(TripRealtimePublisher.class));
+            mock(TripRealtimePublisher.class),
+            mock(org.springframework.transaction.support.TransactionTemplate.class));
 
     @Test
     void usesConfiguredLimitForFreeTripMemory() {

@@ -13,6 +13,9 @@ public interface CheckinRepository {
     List<Checkin> findByActivityId(UUID activityId);
     
     List<Checkin> findByTripId(UUID tripId);
+
+    /** Check-ins per trip, in one query; a trip with none is absent. */
+    java.util.Map<UUID, Integer> countByTripIds(java.util.Collection<UUID> tripIds);
     
     List<Checkin> findByUserId(UUID userId);
     

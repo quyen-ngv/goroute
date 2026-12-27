@@ -31,6 +31,7 @@ import com.ds.goroute.utils.MemoryImageUrlNormalizer;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.util.List;
@@ -53,6 +54,7 @@ public class TripMemoryServiceImpl implements TripMemoryService {
     private final ImageStorageCleanupService imageStorageCleanupService;
     private final NotificationHelper notificationHelper;
     private final TripRealtimePublisher tripRealtimePublisher;
+    private final TransactionTemplate transactionTemplate;
 
     @Override
     @Transactional(readOnly = true)
@@ -126,8 +128,8 @@ public class TripMemoryServiceImpl implements TripMemoryService {
         return toResponse(mediaAsset, userRepository.findById(userId).orElse(null));
     }
 
+    /** The upload runs before the transaction, so a slow video does not hold a database connection. */
     @Override
-    @Transactional
     public TripMemoryResponse addTripVideoMemory(
             UUID tripId,
             UUID activityId,
@@ -153,12 +155,14 @@ public class TripMemoryServiceImpl implements TripMemoryService {
                 .uploadedBy(userId)
                 .build();
 
-        mediaAssetRepository.insert(mediaAsset);
-        // Public trip search ranks on this count (trips.memory_count, V216).
-        tripRepository.refreshMemoryCount(tripId);
-        notificationHelper.emitGenericToMembers(tripId, userId, NotificationType.MEMORY_ADDED,
-                memoryNotificationData(trip, mediaAsset, userId), null);
-        publishMemoryChange(TripRealtimeEventType.MEMORY_CREATED, tripId, mediaAsset, userId);
+        transactionTemplate.executeWithoutResult(status -> {
+            mediaAssetRepository.insert(mediaAsset);
+            // Public trip search ranks on this count (trips.memory_count, V216).
+            tripRepository.refreshMemoryCount(tripId);
+            notificationHelper.emitGenericToMembers(tripId, userId, NotificationType.MEMORY_ADDED,
+                    memoryNotificationData(trip, mediaAsset, userId), null);
+            publishMemoryChange(TripRealtimeEventType.MEMORY_CREATED, tripId, mediaAsset, userId);
+        });
         return toResponse(mediaAsset, userRepository.findById(userId).orElse(null));
     }
 
